@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Artillery 使い方</title>
+<meta name="description" content="負荷テストツール Artillery v2 の CLI・テストスクリプト・同梱プラグイン（expect・ensure）の使い方早見表。">
+<meta name="memo:tags" content="開発ツール">
+<meta name="memo:date" content="2026-11-30">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap">
+<style>
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --fg: #1c2230;
+  --fg-2: #5a6376;
+  --line: #dde1e8;
+  --accent: #0077b6; /* 実際の色は memo.config.json の branding で決まり、memo:head が上書きする */
+  --chip: #eceff4;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0a0e14;
+    --surface: #111823;
+    --fg: #cdd9e5;
+    --fg-2: #7d8b9d;
+    --line: #1e2d3d;
+    --accent: #00d4ff;
+    --chip: #18222f;
+  }
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: 'Noto Sans JP', system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.7;
+  padding: 40px 16px 72px;
+}
+.wrap { max-width: 880px; margin: 0 auto; }
+h1 {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: clamp(1.2rem, 4vw, 1.6rem);
+  color: var(--accent);
+  letter-spacing: 0.06em;
+}
+.subtitle { color: var(--fg-2); font-size: 0.85rem; margin: 4px 0 28px; }
+h2 {
+  font-size: 1.1rem;
+  margin: 36px 0 12px;
+  padding-left: 10px;
+  border-left: 3px solid var(--accent);
+}
+h3 { font-size: 0.95rem; margin: 20px 0 8px; }
+p { margin: 8px 0; }
+a { color: var(--accent); }
+code {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: max(0.85em, 0.68rem);
+  background: var(--chip);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+pre {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.8rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  overflow-x: auto;
+  margin: 8px 0;
+}
+pre code { background: none; padding: 0; font-size: inherit; }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px 18px;
+}
+
+/* タブ */
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+.tab {
+  border: 1px solid var(--line);
+  background: var(--chip);
+  color: var(--fg-2);
+  border-radius: 999px;
+  padding: 5px 14px;
+  font: 600 0.78rem 'JetBrains Mono', ui-monospace, monospace;
+  cursor: pointer;
+}
+.tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.panel[hidden] { display: none; }
+.panel > :first-child { margin-top: 0; }
+
+/* 表 */
+table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--fg-2); font-weight: 600; font-size: 0.78rem; white-space: nowrap; }
+tr:last-child td { border-bottom: none; }
+td code { overflow-wrap: anywhere; }
+@media (min-width: 641px) { td:first-child { white-space: nowrap; } }
+@media (max-width: 640px) { th, td { padding: 6px 6px; } td:first-child { width: 42%; } }
+
+/* 流れの図 */
+.flow {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 22px;
+  margin: 12px 0;
+}
+.flow .box {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 10px;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+.flow .box b { display: block; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 0.82rem; margin-bottom: 2px; }
+.flow .box span { color: var(--fg-2); }
+.flow .box:not(:last-child)::after {
+  content: '→';
+  position: absolute;
+  right: -18px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--fg-2);
+  font-size: 0.9rem;
+}
+@media (max-width: 640px) {
+  .flow { grid-template-columns: 1fr; gap: 20px; }
+  .flow .box:not(:last-child)::after {
+    content: '↓';
+    right: auto;
+    left: 50%;
+    top: auto;
+    bottom: -20px;
+    transform: translateX(-50%);
+  }
+}
+
+/* phases のグラフ */
+.chart svg { width: 100%; max-width: 520px; height: auto; display: block; margin: 0 auto; }
+.chart .axis { stroke: var(--fg-2); stroke-width: 1; }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .sep { stroke: var(--fg-2); stroke-width: 1; stroke-dasharray: 3 4; }
+.chart .rate { fill: none; stroke: var(--fg); stroke-width: 2.5; }
+.chart .area { fill: color-mix(in srgb, var(--fg) 8%, transparent); }
+.chart text { fill: var(--fg-2); font: 500 13px 'JetBrains Mono', ui-monospace, monospace; }
+.chart text.ph { fill: var(--fg); font-weight: 700; }
+
+/* 2 列のカード */
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 640px) { .grid2 { grid-template-columns: 1fr; } }
+.grid2 > * { min-width: 0; }
+.grid2 .card h3 { margin-top: 0; }
+
+footer#memo-backlink {
+  margin-top: 40px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  text-align: center;
+}
+footer#memo-backlink a {
+  display: inline-block;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg-2);
+  font: 600 12px/1.4 'JetBrains Mono', ui-monospace, monospace;
+  letter-spacing: .08em;
+  text-decoration: none;
+}
+footer#memo-backlink a:hover { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Artillery 使い方</h1>
+  <p class="subtitle">YAML（または TS/JS）で書く負荷テストツール。v2.0.34 時点の CLI・スクリプト・プラグインの早見表</p>
+
+  <div class="card summary">
+    <strong>ざっくり言うと</strong>
+    <ul>
+      <li>Node.js 製の負荷テスト CLI で、HTTP・WebSocket・Socket.IO・Playwright（実ブラウザ）のシナリオを流せる。</li>
+      <li><code>phases</code> が「毎秒何人の仮想ユーザー（VU）を生むか」を決め、各 VU が <code>scenarios</code> の <code>flow</code> を 1 回ずつ実行する。</li>
+      <li>合否は同梱の <code>ensure</code>（SLO）と <code>expect</code>（応答の検証）で判定し、失敗すると終了コードが 0 以外になるので CI に組み込める。</li>
+    </ul>
+  </div>
+
+  <h2 id="model">動き方</h2>
+  <div class="flow">
+    <div class="box"><b>phases</b><span>毎秒 N 人の VU を生成（arrivalRate）</span></div>
+    <div class="box"><b>scenarios</b><span>VU ごとに weight で 1 つ選ぶ</span></div>
+    <div class="box"><b>flow</b><span>リクエスト・think・loop を順に実行して終了</span></div>
+    <div class="box"><b>metrics</b><span>10 秒ごとの集計と最後の Summary report</span></div>
+    <div class="box"><b>ensure</b><span>閾値を満たさなければ exit 1</span></div>
+  </div>
+  <p class="note">VU は「シナリオを 1 回流したら消える利用者」。同時接続数ではなく「到着の速さ」で負荷を決める（オープンモデル）。同時に生きている VU の上限は <code>maxVusers</code> で抑える。</p>
+
+  <div class="card chart">
+    <svg viewBox="0 0 420 210" role="img" aria-labelledby="chart-title">
+      <title id="chart-title">3 つの phase の arrivalRate の推移。Warm up は毎秒 5、Ramp up で 5 から 50 へ直線的に増え、Sustain は毎秒 50 を保つ</title>
+      <line class="grid" x1="44" y1="40" x2="410" y2="40"/>
+      <line class="grid" x1="44" y1="104" x2="410" y2="104"/>
+      <line class="axis" x1="44" y1="168" x2="410" y2="168"/>
+      <line class="axis" x1="44" y1="22" x2="44" y2="168"/>
+      <text x="38" y="44" text-anchor="end">50</text>
+      <text x="38" y="108" text-anchor="end">25</text>
+      <text x="38" y="172" text-anchor="end">0</text>
+      <text x="50" y="16">VU/秒</text>
+      <path class="area" d="M44 155 L134 155 L224 40 L410 40 L410 168 L44 168 Z"/>
+      <path class="rate" d="M44 155 L134 155 L224 40 L410 40"/>
+      <line class="sep" x1="134" y1="30" x2="134" y2="168"/>
+      <line class="sep" x1="224" y1="30" x2="224" y2="168"/>
+      <text class="ph" x="89" y="140" text-anchor="middle">Warm up</text>
+      <text class="ph" x="179" y="140" text-anchor="middle">Ramp up</text>
+      <text class="ph" x="317" y="70" text-anchor="middle">Sustain</text>
+      <text x="89" y="190" text-anchor="middle">0–60s</text>
+      <text x="179" y="190" text-anchor="middle">60–120s</text>
+      <text x="317" y="190" text-anchor="middle">120–420s</text>
+    </svg>
+  </div>
+<pre><code>config:
+  phases:
+    - name: Warm up
+      duration: 60
+      arrivalRate: 5
+    - name: Ramp up
+      duration: 60
+      arrivalRate: 5
+      rampTo: 50
+    - name: Sustain
+      duration: 300
+      arrivalRate: 50</code></pre>
+
+  <h2 id="install">インストールと最初の実行</h2>
+<pre><code># グローバル推奨（npx artillery@latest でも可）
+npm install -g artillery@latest
+# 版と Node.js を表示
+artillery version
+# 実行
+artillery run my-test.yml
+# 結果を JSON に保存
+artillery run -o report.json my-test.yml</code></pre>
+  <p class="note">v2.0.34 の <code>package.json</code> は Node.js <code>&gt;= 22.18.0</code> を要求する。公式は「Node.js の最新 LTS」を前提にしている。アプリのリポジトリへ devDependency で入れるより、負荷テスト用のリポジトリを分けるのが公式の推奨。</p>
+
+  <h2 id="cli">CLI</h2>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-panel="cli-run">run</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="cli-quick">quick</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="cli-cloud">分散実行</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="cli-other">その他</button>
+  </div>
+
+  <div class="panel card" id="cli-run">
+    <p><code>artillery run [options] &lt;script&gt;</code></p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>オプション</th><th>用途</th></tr></thead>
+      <tbody>
+        <tr><td><code>-t, --target</code></td><td>スクリプトの <code>config.target</code> を上書き</td></tr>
+        <tr><td><code>-e, --environment</code></td><td><code>config.environments</code> の 1 つを選ぶ</td></tr>
+        <tr><td><code>-c, --config</code></td><td>別ファイルの <code>config</code> を読む（共通設定とシナリオを分ける）</td></tr>
+        <tr><td><code>-o, --output</code></td><td>結果を JSON に書き出す（<code>jq</code> で集計できる）</td></tr>
+        <tr><td><code>--overrides</code></td><td>スクリプトの一部を JSON で上書き（例: phases を短くする）</td></tr>
+        <tr><td><code>-v, --variables</code></td><td>VU が使う変数を JSON で渡す（<code>{"id":["1","2"]}</code>）</td></tr>
+        <tr><td><code>-p, --payload</code></td><td>CSV ファイルを指定</td></tr>
+        <tr><td><code>--env-file</code></td><td><code>.env</code> を読み込む（<code>--dotenv</code> は非推奨の旧名）</td></tr>
+        <tr><td><code>--scenario-name</code></td><td>名前が一致するシナリオだけ流す</td></tr>
+        <tr><td><code>-s, --solo</code></td><td>VU を 1 人だけ作る（スクリプトの動作確認に）</td></tr>
+        <tr><td><code>-q, --quiet</code></td><td>途中経過を出さない</td></tr>
+        <tr><td><code>-k, --insecure</code></td><td>TLS の証明書検証を切る（本番では使わない）</td></tr>
+        <tr><td><code>--record --key</code></td><td>結果を Artillery Cloud に送る（<code>--name</code>・<code>--tags</code>・<code>--note</code> で整理）</td></tr>
+      </tbody>
+    </table></div>
+<pre><code># phases を 10 秒・毎秒 1 人に差し替えて試す
+artillery run \
+  --overrides '{"config":{"phases":[{"duration":10,"arrivalRate":1}]}}' \
+  my-test.yml</code></pre>
+  </div>
+
+  <div class="panel card" id="cli-quick" hidden>
+    <p><code>artillery quick [options] &lt;url&gt;</code> — スクリプトなしで 1 つの URL に負荷をかける。<code>http(s)://</code> なら GET を送り、<code>ws(s)://</code> なら WebSocket でメッセージを送る（公式ドキュメントは HTTP 専用としているが、v2.0.34 は WS も受け付ける）。</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>オプション</th><th>用途</th></tr></thead>
+      <tbody>
+        <tr><td><code>-c, --count</code></td><td>作る VU の数（既定 10）</td></tr>
+        <tr><td><code>-n, --num</code></td><td>VU 1 人あたりのリクエスト数（既定 10）</td></tr>
+        <tr><td><code>-o, --output</code></td><td>JSON に書き出す</td></tr>
+        <tr><td><code>-k</code> / <code>-q</code></td><td>TLS 検証を切る／静かに</td></tr>
+      </tbody>
+    </table></div>
+<pre><code>artillery quick --count 20 --num 100 https://staging.example.com/items</code></pre>
+  </div>
+
+  <div class="panel card" id="cli-cloud" hidden>
+    <p>同じスクリプトをクラウド上の複数ワーカーで流す。<code>run</code> と同じオプションの多くがそのまま使える。</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>コマンド</th><th>実行先</th><th>主なオプション</th></tr></thead>
+      <tbody>
+        <tr><td><code>run-lambda</code></td><td>AWS Lambda</td><td><code>--region</code>（既定 <code>us-east-1</code>）・<code>--count</code>・<code>--memory-size</code>・<code>--architecture</code></td></tr>
+        <tr><td><code>run-fargate</code></td><td>AWS Fargate（ECS）</td><td><code>--region</code>・<code>--count</code>・<code>--spot</code>・<code>--max-duration</code>・<code>--launch-config</code></td></tr>
+        <tr><td><code>run-aci</code></td><td>Azure Container Instances</td><td><code>--region</code>（既定 <code>eastus</code>）・<code>--count</code></td></tr>
+      </tbody>
+    </table></div>
+<pre><code>artillery run-fargate --region us-east-1 --count 10 my-test.yml</code></pre>
+    <p class="note">ワーカーへ渡したい追加ファイル（<code>fs.readFileSync</code> で読むものなど）は <code>config.includeFiles</code> に書く。<code>payload</code> の <code>order: sequence</code> は分散実行では期待どおりに並ばない。Azure での評価目的以外の利用は商用ライセンスが要る（ソースのコメントより）。</p>
+  </div>
+
+  <div class="panel card" id="cli-other" hidden>
+    <div class="table-wrap"><table>
+      <thead><tr><th>コマンド</th><th>用途</th></tr></thead>
+      <tbody>
+        <tr><td><code>probe</code>（<code>ping</code>）</td><td>1 回だけ HTTP を叩き、<code>-e "statusCode: 200"</code> のように expect の書式で確かめる</td></tr>
+        <tr><td><code>report</code></td><td>v2.0.22 で廃止。今は案内を表示するだけで HTML を作らない</td></tr>
+        <tr><td><code>version</code> / <code>-v</code></td><td>版を表示</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">結果の可視化は Artillery Cloud（<code>--record</code>）か、<code>publish-metrics</code> プラグインで Datadog・OpenTelemetry などへ送る。</p>
+  </div>
+
+  <h2 id="script">テストスクリプトの形</h2>
+<pre><code>config:
+  target: https://api.example.com
+  phases:
+    - duration: 60
+      arrivalRate: 10
+  payload:
+    path: users.csv
+    fields: [email, password]
+  plugins:
+    expect: {}
+    ensure:
+      thresholds:
+        - http.response_time.p95: 300
+
+scenarios:
+  - name: ログインして一覧を見る
+    weight: 3
+    flow:
+      - post:
+          url: /login
+          json:
+            email: "{{ email }}"
+            password: "{{ password }}"
+          capture:
+            - json: $.token
+              as: token
+          expect:
+            - statusCode: 200
+      - think: 1
+      - get:
+          url: /items
+          headers:
+            Authorization: "Bearer {{ token }}"</code></pre>
+  <p>トップレベルは <code>config</code>・<code>scenarios</code> と、任意の <code>before</code>・<code>after</code>（テストの前後に 1 回だけ流す flow。分散実行ではワーカーごとに 1 回）。TS/JS で書くときは <code>config</code> と <code>scenarios</code> を名前付き export する。</p>
+
+  <h3>config の主なキー</h3>
+  <div class="card table-wrap">
+    <table>
+      <thead><tr><th>キー</th><th>中身</th></tr></thead>
+      <tbody>
+        <tr><td><code>target</code></td><td>テスト対象のベース URL</td></tr>
+        <tr><td><code>phases</code></td><td>負荷の段階（下の表）</td></tr>
+        <tr><td><code>environments</code></td><td><code>-e</code> で選ぶ環境ごとの <code>target</code>・<code>phases</code> など</td></tr>
+        <tr><td><code>payload</code></td><td>CSV から VU に値を配る</td></tr>
+        <tr><td><code>variables</code></td><td>インラインの値リスト（VU ごとにランダムに 1 つ）</td></tr>
+        <tr><td><code>processor</code></td><td>フック関数のファイル（<code>.js</code>・<code>.mjs</code>・<code>.ts</code>）</td></tr>
+        <tr><td><code>plugins</code></td><td>プラグインの有効化と設定</td></tr>
+        <tr><td><code>engines</code></td><td>使うエンジンの設定（<code>playwright: {}</code> など）</td></tr>
+        <tr><td><code>http</code></td><td><code>timeout</code>（秒・既定 10）、<code>maxSockets</code>、<code>extendedMetrics</code>、<code>defaults.headers</code> など</td></tr>
+        <tr><td><code>tls</code></td><td><code>rejectUnauthorized: false</code> で自己署名証明書を許す</td></tr>
+        <tr><td><code>includeFiles</code></td><td>分散実行でワーカーに同梱するファイル</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>phases のキー</h3>
+  <div class="card table-wrap">
+    <table>
+      <thead><tr><th>キー</th><th>意味</th></tr></thead>
+      <tbody>
+        <tr><td><code>duration</code></td><td>長さ。秒の数値か <code>'5m'</code>・<code>'3.5h'</code> のような文字列</td></tr>
+        <tr><td><code>arrivalRate</code></td><td>毎秒生まれる VU の数</td></tr>
+        <tr><td><code>rampTo</code></td><td><code>arrivalRate</code> からこの値まで直線的に増やす</td></tr>
+        <tr><td><code>arrivalCount</code></td><td>期間中に生む VU の総数（均等に配る）</td></tr>
+        <tr><td><code>pause</code></td><td>VU を生まない待ち時間</td></tr>
+        <tr><td><code>maxVusers</code></td><td>同時に生きている VU の上限</td></tr>
+        <tr><td><code>name</code></td><td>ログに出る名前</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="flow">flow で使うもの（HTTP エンジン）</h2>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-panel="fl-req">リクエスト</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="fl-act">制御</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="fl-cap">capture</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="fl-var">変数</button>
+  </div>
+
+  <div class="panel card" id="fl-req">
+    <p><code>get</code>・<code>post</code>・<code>put</code>・<code>patch</code>・<code>delete</code> の下に書く。</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>キー</th><th>中身</th></tr></thead>
+      <tbody>
+        <tr><td><code>url</code></td><td>パス（<code>target</code> からの相対）か完全な URL</td></tr>
+        <tr><td><code>json</code> / <code>body</code></td><td>JSON の本文／生の本文</td></tr>
+        <tr><td><code>form</code> / <code>formData</code></td><td>URL エンコード／multipart（<code>fromFile</code> でファイル添付）</td></tr>
+        <tr><td><code>headers</code> / <code>cookie</code> / <code>qs</code></td><td>ヘッダー／Cookie／クエリ文字列</td></tr>
+        <tr><td><code>auth</code></td><td>Basic 認証（<code>user</code>・<code>pass</code>）</td></tr>
+        <tr><td><code>name</code></td><td>リクエスト名（<code>metrics-by-endpoint</code> で URL の代わりに使える）</td></tr>
+        <tr><td><code>ifTrue</code></td><td>条件式が真のときだけ送る</td></tr>
+        <tr><td><code>followRedirect</code> / <code>gzip</code></td><td>リダイレクト追従／圧縮</td></tr>
+        <tr><td><code>beforeRequest</code> / <code>afterResponse</code></td><td>processor の関数を呼ぶフック</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <div class="panel card" id="fl-act" hidden>
+    <div class="table-wrap"><table>
+      <thead><tr><th>アクション</th><th>中身</th></tr></thead>
+      <tbody>
+        <tr><td><code>think: 2</code></td><td>2 秒待つ（<code>'500ms'</code>・<code>'1.5s'</code> のような単位付きの文字列も可。v2.0.34 では <code>0.5</code> などの小数はほぼ 0 秒になるので、1 秒未満は文字列で書く）</td></tr>
+        <tr><td><code>loop</code> + <code>count</code></td><td>回数を決めて繰り返す（<code>count</code> を省くと無限）</td></tr>
+        <tr><td><code>loop</code> + <code>over</code></td><td>配列や変数の要素ごとに繰り返す（<code>$loopElement</code>）</td></tr>
+        <tr><td><code>loop</code> + <code>whileTrue</code></td><td>関数が真を返す間繰り返す（<code>count</code>・<code>over</code> より優先）</td></tr>
+        <tr><td><code>parallel</code></td><td>中のリクエストを同時に送る</td></tr>
+        <tr><td><code>function</code></td><td>processor の関数を実行</td></tr>
+        <tr><td><code>log</code></td><td>VU ごとにメッセージを出す（変数も展開）</td></tr>
+      </tbody>
+    </table></div>
+<pre><code>- loop:
+    - get:
+        url: "/items/{{ $loopElement }}"
+  over: [1, 2, 3]</code></pre>
+  </div>
+
+  <div class="panel card" id="fl-cap" hidden>
+    <p>応答から値を取り出して変数にする。<code>as</code> は必須。</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>種類</th><th>書き方</th></tr></thead>
+      <tbody>
+        <tr><td><code>json</code></td><td>JSONPath（<code>$.data[0].id</code>）</td></tr>
+        <tr><td><code>header</code></td><td>ヘッダー名</td></tr>
+        <tr><td><code>regexp</code></td><td>正規表現（<code>group</code>・<code>flags</code>）</td></tr>
+        <tr><td><code>selector</code></td><td>CSS セレクタ（<code>attr</code>・<code>index</code>）</td></tr>
+        <tr><td><code>xpath</code></td><td>XML 用</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">capture に失敗すると、その VU はそこで止まる（strict capture が既定）。続けたいときは <code>strict: false</code>。</p>
+  </div>
+
+  <div class="panel card" id="fl-var" hidden>
+    <p>値は <code>{{ 名前 }}</code> で埋め込む。</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>書き方</th><th>中身</th></tr></thead>
+      <tbody>
+        <tr><td><code>{{ $env.FOO }}</code></td><td>環境変数（<code>$processEnvironment.FOO</code> も同じ）</td></tr>
+        <tr><td><code>{{ $environment }}</code></td><td><code>-e</code> で選んだ環境の名前</td></tr>
+        <tr><td><code>{{ $randomNumber(1, 10) }}</code></td><td>範囲内の整数</td></tr>
+        <tr><td><code>{{ $randomString(8) }}</code></td><td>指定した長さのランダム文字列</td></tr>
+        <tr><td><code>{{ $uuid }}</code></td><td>UUID</td></tr>
+        <tr><td><code>{{ $loopElement }}</code> / <code>{{ $loopCount }}</code></td><td>loop の現在の要素／回数（0 から）</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note"><code>fake-data</code> プラグインを有効にすると、名前やメールなどのダミーデータを関数で作れる。</p>
+  </div>
+
+  <h2 id="data">データとカスタムコード</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3>payload（CSV）</h3>
+<pre><code>payload:
+  path: users.csv
+  fields: [email, password]
+  skipHeader: true
+  # 既定は random
+  order: sequence</code></pre>
+      <p class="note">ほかに <code>delimiter</code>・<code>cast</code>（既定 true で数値に変換）・<code>loadAll</code>＋<code>name</code>（全行を 1 つの変数に）。</p>
+    </div>
+    <div class="card">
+      <h3>processor（フック）</h3>
+<pre><code>// processor.js
+module.exports = { addId, setUser };
+async function addId(req, context, events) {
+  req.headers = {
+    ...req.headers,
+    'x-run': String(Date.now()),
+  };
+}
+async function setUser(context, events) {
+  context.vars.email =
+    `u${Date.now()}@ex.com`;
+}</code></pre>
+      <p class="note"><code>beforeRequest(req, context, events)</code>・<code>afterResponse(req, res, context, events)</code>・<code>function</code>（<code>(context, events)</code>）。<code>events.emit('counter', 'name', 1)</code> で独自メトリクス。v2.0.7 から async に対応。</p>
+    </div>
+  </div>
+
+  <h2 id="plugins">同梱プラグイン</h2>
+  <p>v2 は次のプラグインを同梱しているので、インストールなしで <code>config.plugins</code> に書けば有効になる（それ以外は <code>artillery-plugin-名前</code> を npm で入れる）。</p>
+  <div class="card table-wrap">
+    <table>
+      <thead><tr><th>名前</th><th>できること</th></tr></thead>
+      <tbody>
+        <tr><td><code>expect</code></td><td>リクエストごとの応答チェック（機能テスト・スモークテスト）</td></tr>
+        <tr><td><code>ensure</code></td><td>集計値の閾値チェック（SLO）。失敗で終了コード 1</td></tr>
+        <tr><td><code>metrics-by-endpoint</code></td><td>URL（またはリクエスト名）ごとのレイテンシと状態コード</td></tr>
+        <tr><td><code>apdex</code></td><td>Apdex スコア（既定の閾値 500ms）</td></tr>
+        <tr><td><code>fake-data</code></td><td>ダミーデータ生成の関数</td></tr>
+        <tr><td><code>publish-metrics</code></td><td>Datadog・Prometheus・OpenTelemetry などへメトリクスを送る</td></tr>
+        <tr><td><code>slack</code></td><td>結果を Slack に通知</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="tabs" role="tablist" style="margin-top:16px">
+    <button class="tab" role="tab" aria-selected="true" data-panel="pl-ensure">ensure</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="pl-expect">expect</button>
+  </div>
+  <div class="panel card" id="pl-ensure">
+<pre><code>config:
+  plugins:
+    ensure:
+      # 値が「未満」なら OK
+      thresholds:
+        - http.response_time.p95: 250
+      # 複数の指標を式で組み合わせる
+      conditions:
+        - expression: >-
+            http.response_time.p99 &lt; 500
+            and vusers.failed == 0
+          # false なら失敗しても exit 1 にしない
+          strict: false</code></pre>
+    <p class="note">存在しない指標名を書くとそのチェックは失敗になる。<code>config.ensure: { p95: 200, maxErrorRate: 1 }</code> は v1 互換の旧書式で、新しく書くなら <code>plugins.ensure</code> を使う。</p>
+  </div>
+  <div class="panel card" id="pl-expect" hidden>
+    <div class="table-wrap"><table>
+      <thead><tr><th>チェック</th><th>中身</th></tr></thead>
+      <tbody>
+        <tr><td><code>statusCode</code> / <code>notStatusCode</code></td><td>状態コード（リストも可）</td></tr>
+        <tr><td><code>contentType</code></td><td>Content-Type（<code>json</code> など）</td></tr>
+        <tr><td><code>hasProperty</code> / <code>notHasProperty</code></td><td>JSON にプロパティがあるか</td></tr>
+        <tr><td><code>equals</code></td><td>2 つ以上の値が等しい（capture した値と比べる）</td></tr>
+        <tr><td><code>hasHeader</code> / <code>headerEquals</code></td><td>ヘッダーの有無・値</td></tr>
+        <tr><td><code>matchesRegexp</code></td><td>本文が正規表現に一致</td></tr>
+        <tr><td><code>jmespath</code></td><td>JMESPath 式が真になる</td></tr>
+        <tr><td><code>cdnHit</code></td><td>CDN のキャッシュヒット</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">設定: <code>outputFormat</code>（<code>pretty</code>・<code>json</code>・<code>prettyError</code>・<code>silent</code>）、<code>reportFailuresAsErrors</code>、<code>expectDefault200</code>。HTTP エンジン専用で、<code>before</code>/<code>after</code> の中では使えない。</p>
+  </div>
+
+  <h2 id="metrics">結果の読み方</h2>
+  <p>実行中は 10 秒ごとに区間の集計が、最後に <code>Summary report</code> が出る。</p>
+  <div class="card table-wrap">
+    <table>
+      <thead><tr><th>指標</th><th>意味</th></tr></thead>
+      <tbody>
+        <tr><td><code>http.request_rate</code></td><td>毎秒のリクエスト数</td></tr>
+        <tr><td><code>http.response_time</code></td><td>min・max・mean・median・p95・p99（ms）</td></tr>
+        <tr><td><code>http.codes.200</code> など</td><td>状態コードごとの件数</td></tr>
+        <tr><td><code>vusers.created</code> / <code>completed</code> / <code>failed</code></td><td>生成・完走・途中で失敗した VU の数</td></tr>
+        <tr><td><code>vusers.session_length</code></td><td>VU 1 人がシナリオを終えるまでの時間</td></tr>
+        <tr><td><code>errors.ETIMEDOUT</code> など</td><td>接続・タイムアウトなどのエラー件数</td></tr>
+        <tr><td><code>plugins.expect.ok</code> / <code>failed</code></td><td>expect の成功・失敗の数</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note"><code>config.http.extendedMetrics: true</code> にすると DNS・TCP・TLS の内訳（<code>http.dns</code> など）も出る。</p>
+
+  <h2 id="playwright">Playwright（実ブラウザ）で負荷をかける</h2>
+<pre><code>// browser-test.ts
+import type { Page } from '@playwright/test';
+export const config = {
+  target: 'https://staging.example.com',
+  phases: [{ duration: 60, arrivalRate: 1 }],
+  engines: { playwright: {} },
+};
+export const scenarios = [
+  { engine: 'playwright', testFunction: browse },
+];
+async function browse(page: Page) {
+  // target からの相対で解決される
+  await page.goto('/');
+  await page.click('text=Docs');
+}</code></pre>
+  <p class="note">Playwright エンジンは本体に組み込み済み。ブラウザ 1 つは HTTP の VU よりずっと重いので、<code>arrivalRate</code> は小さく始め、規模が要るなら <code>run-fargate</code> に載せる。</p>
+
+  <h2 id="pitfalls">ハマりどころ</h2>
+  <ol class="steps">
+    <li><b>まず <code>--solo</code> で 1 人だけ流す</b>capture の JSONPath や URL の誤りは、負荷をかける前に 1 VU で見つける。</li>
+    <li><b>負荷を出す側も詰まる</b>負荷を出すマシンの CPU が張り付くと計測値自体がずれる。実行中は手元の CPU も見て、足りなければ <code>run-fargate</code> などでワーカーを増やす。</li>
+    <li><b>タイムアウトは既定 10 秒</b>遅い API は <code>config.http.timeout</code> を上げないとエラーとして数えられる（v2.0.34 では既定のままだと <code>errors.ERR_SOCKET_TIMEOUT</code>、短くすると <code>errors.ETIMEDOUT</code> になる）。</li>
+    <li><b>expect は失敗しても VU を止めない</b>後続のリクエストは送られ、<code>vusers.failed</code> も増えない。合否は終了コードと <code>plugins.expect.failed</code> で見る（v2.0.34 で確認）。</li>
+  </ol>
+
+  <h2 id="myths">よくある誤解</h2>
+  <details class="myth"><summary>arrivalRate は毎秒のリクエスト数を決める</summary><p>決めるのは毎秒生まれる VU の数。VU 1 人がシナリオ内で 5 リクエスト送るなら、<code>arrivalRate: 10</code> で毎秒およそ 50 リクエストになる。実際の値は <code>http.request_rate</code> で確かめる。</p></details>
+  <details class="myth"><summary>artillery report で HTML レポートが作れる</summary><p><code>report</code> コマンドは v2.0.22 で廃止された。今は Artillery Cloud への記録（<code>--record</code>）か、<code>publish-metrics</code> で外部の監視基盤に送る。<code>-o</code> の JSON 出力は引き続き使える。</p></details>
+  <details class="myth"><summary>expect や ensure は別途 npm install が必要</summary><p>v2 では <code>expect</code>・<code>ensure</code>・<code>apdex</code>・<code>metrics-by-endpoint</code>・<code>publish-metrics</code> などが同梱されていて、<code>config.plugins</code> に書くだけで使える。同梱されていないプラグインだけ npm で入れる。</p></details>
+
+  <h2 id="sources">参考</h2>
+  <ul class="sources">
+    <li><a href="https://www.artillery.io/docs/reference/test-script">Test Scripts リファレンス</a></li>
+    <li><a href="https://www.artillery.io/docs/reference/cli/run">CLI: run</a>・<a href="https://www.artillery.io/docs/reference/cli/quick">quick</a>・<a href="https://www.artillery.io/docs/reference/cli/run-fargate">run-fargate</a>・<a href="https://www.artillery.io/docs/reference/cli/run-aci">run-aci</a></li>
+    <li><a href="https://www.artillery.io/docs/reference/engines/http">HTTP エンジン</a>・<a href="https://www.artillery.io/docs/reference/engines/playwright">Playwright エンジン</a></li>
+    <li><a href="https://www.artillery.io/docs/reference/extensions/ensure">ensure</a>・<a href="https://www.artillery.io/docs/reference/extensions/expect">expect</a>・<a href="https://www.artillery.io/docs/reference/extensions/apdex">apdex</a>・<a href="https://www.artillery.io/docs/reference/extensions/metrics-by-endpoint">metrics-by-endpoint</a></li>
+    <li><a href="https://www.artillery.io/docs/get-started/get-artillery">Set up Artillery CLI</a></li>
+    <li><a href="https://www.artillery.io/changelog/artillery-cli-v2-0-22">Artillery CLI v2.0.22 の変更点</a>（report の廃止）</li>
+  </ul>
+  <p class="note">2026-11-29 に確認。版は artillery 2.0.34（npm の最新）。オプション・同梱プラグイン・変数・expect の挙動は 2.0.34 を実際に動かして確かめた。</p>
+
+  <footer id="memo-backlink"><a href="index.html">&larr; 一覧に戻る</a></footer>
+</div>
+
+<script>
+document.querySelectorAll('.tabs').forEach(group => {
+  group.addEventListener('click', e => {
+    const tab = e.target.closest('.tab');
+    if (!tab) return;
+    group.querySelectorAll('.tab').forEach(t => {
+      const on = t === tab;
+      t.setAttribute('aria-selected', String(on));
+      document.getElementById(t.dataset.panel).hidden = !on;
+    });
+  });
+});
+</script>
+
+</body>
+</html>

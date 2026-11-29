@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>caniuse と MDN の使い分け</title>
+<meta name="description" content="ブラウザ対応を調べるときに caniuse と MDN のどちらを見るか、それぞれの見方と browserslist・BCD での使い方の早見表。">
+<meta name="memo:tags" content="フロントエンド, 開発ツール">
+<meta name="memo:date" content="2026-11-29">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap">
+<style>
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --fg: #1c2230;
+  --fg-2: #5a6376;
+  --line: #dde1e8;
+  --accent: #0077b6; /* 実際の色は memo.config.json の branding で決まり、memo:head が上書きする */
+  --chip: #eceff4;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0a0e14;
+    --surface: #111823;
+    --fg: #cdd9e5;
+    --fg-2: #7d8b9d;
+    --line: #1e2d3d;
+    --accent: #00d4ff;
+    --chip: #18222f;
+  }
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: 'Noto Sans JP', system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.7;
+  padding: 40px 16px 72px;
+}
+.wrap { max-width: 880px; margin: 0 auto; }
+h1 {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: clamp(1.2rem, 4vw, 1.6rem);
+  color: var(--accent);
+  letter-spacing: 0.06em;
+}
+.subtitle { color: var(--fg-2); font-size: 0.85rem; margin: 4px 0 28px; }
+h2 {
+  font-size: 1.1rem;
+  margin: 36px 0 12px;
+  padding-left: 10px;
+  border-left: 3px solid var(--accent);
+}
+h3 { font-size: 0.95rem; margin: 18px 0 8px; }
+p { margin: 8px 0; }
+a { color: var(--accent); }
+code {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: max(0.85em, 0.68rem);
+  background: var(--chip);
+  padding: 1px 5px;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+pre {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.8rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  overflow-x: auto;
+  margin: 8px 0;
+}
+pre code { background: none; padding: 0; overflow-wrap: normal; }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px 18px;
+}
+
+/* データの流れの図 */
+.flow { display: grid; gap: 10px; }
+.flow-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1.4fr;
+  align-items: center;
+  gap: 10px;
+}
+.box {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 0.84rem;
+}
+.box b { display: block; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 0.86rem; }
+.box span { color: var(--fg-2); font-size: 0.78rem; }
+.arrow { color: var(--fg-2); font-family: 'JetBrains Mono', ui-monospace, monospace; text-align: center; }
+.arrow::before { content: "→"; }
+.dest { display: flex; flex-wrap: wrap; gap: 6px; }
+.dest .box { flex: 1 1 160px; }
+@media (max-width: 599px) {
+  .flow-row { grid-template-columns: 1fr; gap: 4px; }
+  .arrow::before { content: "↓"; }
+  .flow-row + .flow-row { margin-top: 10px; padding-top: 12px; border-top: 1px dashed var(--line); }
+}
+
+/* 表 */
+table { width: 100%; border-collapse: collapse; font-size: 0.84rem; min-width: 560px; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+th { font-size: 0.78rem; color: var(--fg-2); font-weight: 600; white-space: nowrap; }
+tr:last-child td { border-bottom: none; }
+.pick {
+  display: inline-block;
+  font: 700 0.72rem/1.5 'JetBrains Mono', ui-monospace, monospace;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--chip);
+  white-space: nowrap;
+}
+/* スマホ幅: 1 行ずつ縦積み（1 列目を見出しにする） */
+@media (max-width: 599px) {
+  table { min-width: 0; }
+  thead { display: none; }
+  tbody tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  tbody tr:last-child { border-bottom: none; }
+  td { display: block; padding: 2px 0; border: none; }
+  td:first-child { font-weight: 700; }
+}
+
+/* タブ */
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+.tab {
+  border: 1px solid var(--line);
+  background: var(--chip);
+  color: var(--fg-2);
+  border-radius: 999px;
+  padding: 5px 14px;
+  font: 600 0.78rem 'JetBrains Mono', ui-monospace, monospace;
+  cursor: pointer;
+}
+.tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.panel[hidden] { display: none; }
+.panel > .table-wrap + p, .panel > p + pre { margin-top: 10px; }
+
+footer#memo-backlink {
+  margin-top: 40px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  text-align: center;
+}
+footer#memo-backlink a {
+  display: inline-block;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg-2);
+  font: 600 12px/1.4 'JetBrains Mono', ui-monospace, monospace;
+  letter-spacing: .08em;
+  text-decoration: none;
+}
+footer#memo-backlink a:hover { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>caniuse と MDN の使い分け</h1>
+  <p class="subtitle">ブラウザ対応を調べるとき、どっちをどう見るか</p>
+
+  <div class="card summary">
+    <strong>ざっくり言うと</strong>
+    <ul>
+      <li>caniuse は「何 % のユーザーで動くか」、MDN は「どう書くか・細かい挙動の差」を見る場所。</li>
+      <li>どちらも MDN の互換データ（BCD）と Baseline を表示するので、対応状況の大枠は同じになる。</li>
+      <li>使ってよいかは caniuse の利用率か Baseline で決め、書き方と注意点は MDN の互換表の注記で確かめる。</li>
+    </ul>
+  </div>
+
+  <h2 id="flow">データの出どころ</h2>
+  <p>2 つのサイトは独立した情報源ではなく、データを一部共有している。違いが出るのは「caniuse 独自の表」と「利用率」の部分。</p>
+  <div class="flow">
+    <div class="flow-row">
+      <div class="box"><b>caniuse 独自 DB</b><span>手作業のテストスイートで調べた約 550 機能</span></div>
+      <div class="arrow" aria-hidden="true"></div>
+      <div class="dest">
+        <div class="box"><b>caniuse.com/&lt;id&gt;</b><span>Known issues・Sub-features 付きの表</span></div>
+        <div class="box"><b>caniuse-lite</b><span>browserslist・Autoprefixer が使う</span></div>
+      </div>
+    </div>
+    <div class="flow-row">
+      <div class="box"><b>MDN BCD</b><span><code>@mdn/browser-compat-data</code>。API・プロパティ単位</span></div>
+      <div class="arrow" aria-hidden="true"></div>
+      <div class="dest">
+        <div class="box"><b>MDN の互換表</b><span>注記・フラグ・接頭辞まで出る</span></div>
+        <div class="box"><b>caniuse.com/mdn-…</b><span>同じデータを caniuse 形式で表示</span></div>
+      </div>
+    </div>
+    <div class="flow-row">
+      <div class="box"><b>web-features</b><span>W3C WebDX CG。BCD をまとめて Baseline を判定</span></div>
+      <div class="arrow" aria-hidden="true"></div>
+      <div class="dest">
+        <div class="box"><b>Baseline バッジ</b><span>MDN のページ上部・caniuse の各表</span></div>
+        <div class="box"><b>browserslist</b><span><code>baseline widely available</code> など</span></div>
+      </div>
+    </div>
+    <div class="flow-row">
+      <div class="box"><b>StatCounter</b><span>世界のブラウザ利用率（毎月）</span></div>
+      <div class="arrow" aria-hidden="true"></div>
+      <div class="dest">
+        <div class="box"><b>caniuse の % 表示</b><span>MDN には利用率は出ない</span></div>
+        <div class="box"><b>browserslist</b><span><code>&gt; 0.5%</code> などの利用率クエリ</span></div>
+      </div>
+    </div>
+  </div>
+
+  <h2 id="pick">目的別の早見表</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>知りたいこと</th><th>見る所</th><th>どこを見るか</th></tr></thead>
+      <tbody>
+        <tr><td>この機能、もう本番で使ってよい？</td><td><span class="pick">どちらでも</span></td><td>Baseline バッジ（Widely available なら基本 OK）。両サイトとも上部に出る</td></tr>
+        <tr><td>世界・日本のユーザーの何 % で動く？</td><td><span class="pick">caniuse</span></td><td>表の右上の Global %。地域は設定で追加</td></tr>
+        <tr><td>自分のサイトの訪問者で何 % 動く？</td><td><span class="pick">caniuse</span></td><td>Settings → importer で GA4 の CSV を取り込む</td></tr>
+        <tr><td>どのバージョンから対応？</td><td><span class="pick">どちらでも</span></td><td>caniuse は表、MDN はページ下部の Browser compatibility</td></tr>
+        <tr><td>引数・値ごとの対応（例: <code>gap</code> の flex 対応）</td><td><span class="pick">MDN</span></td><td>互換表で行を展開。caniuse でも <code>mdn-</code> の表で引ける</td></tr>
+        <tr><td>「部分対応」の中身・既知のバグ</td><td><span class="pick">両方</span></td><td>caniuse の Notes / Known issues タブと、MDN の注記（脚注）</td></tr>
+        <tr><td>フラグ・接頭辞付きで動くか</td><td><span class="pick">MDN</span></td><td>互換表のフラグ・接頭辞のアイコン（展開すると設定名が出る）</td></tr>
+        <tr><td>Node.js・Deno・WebView で動くか</td><td><span class="pick">MDN</span></td><td>JS・API の互換表の列（BCD はランタイムも持つ）</td></tr>
+        <tr><td>書き方・構文・コード例</td><td><span class="pick">MDN</span></td><td>本文（Syntax・Examples）。caniuse には無い</td></tr>
+        <tr><td>2 つのブラウザ版で何が違う？</td><td><span class="pick">caniuse</span></td><td>比較ツール（<code>/ciu/comparison</code>）</td></tr>
+        <tr><td>非推奨・実験的か</td><td><span class="pick">MDN</span></td><td>Deprecated・Experimental・Non-standard のラベル</td></tr>
+        <tr><td>ビルドの対象ブラウザを決めたい</td><td><span class="pick">どちらでもない</span></td><td>browserslist（<a href="#tools">下のツール欄</a>）</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="howto">それぞれの見方</h2>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-panel="p-ciu">caniuse</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="p-mdn">MDN</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="p-base">Baseline</button>
+  </div>
+
+  <div class="panel card" id="p-ciu">
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>やりたいこと</th><th>操作・URL</th></tr></thead>
+        <tbody>
+          <tr><td>検索</td><td><code>caniuse.com/?search=語</code>。CSS プロパティ名・API 名・HTML 要素名で引ける</td></tr>
+          <tr><td>独自 DB の機能を直接開く</td><td><code>caniuse.com/css-grid</code> のような機能 ID</td></tr>
+          <tr><td>BCD の機能を直接開く</td><td><code>caniuse.com/mdn-css_properties_gap</code>（BCD のキーの <code>.</code> を <code>_</code> にして <code>mdn-</code> を付ける）</td></tr>
+          <tr><td>地域の利用率で見る</td><td>Settings → 地域（例: Japan）を追加</td></tr>
+          <tr><td>自サイトの利用率で見る</td><td>Settings → Open importer（<code>/ciu/import</code>）。GA4 の探索で作った CSV を取り込む</td></tr>
+          <tr><td>利用率の大きさで表を見る</td><td>表示を Usage relative にする（版の行の高さが利用率に比例）</td></tr>
+          <tr><td>リリース時期で並べる</td><td>表示を Date relative にする</td></tr>
+          <tr><td>ブラウザ版を比べる</td><td><code>caniuse.com/ciu/comparison</code></td></tr>
+          <tr><td>全体の利用率の表</td><td><code>caniuse.com/usage-table</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">セルの色: 緑 = 対応、黄緑 = 部分対応、赤 = 非対応、灰 = 不明。右上の小さな印は接頭辞・フラグ・注記の番号。印にカーソルを当てると内容が出る。</p>
+  </div>
+
+  <div class="panel card" id="p-mdn" hidden>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>見る所</th><th>わかること</th></tr></thead>
+        <tbody>
+          <tr><td>ページ上部の Baseline 欄</td><td>Widely / Newly / Limited availability と、いつから使えるか</td></tr>
+          <tr><td>Browser compatibility（下部）</td><td>ブラウザ × 版の表。セルを押すと注記が開く</td></tr>
+          <tr><td>行の展開</td><td>値・引数・オプションごとの対応（サブ機能）</td></tr>
+          <tr><td>注記・脚注</td><td>部分対応の中身、既知の違い、別名で実装された時期</td></tr>
+          <tr><td>アイコン</td><td>接頭辞が必要・フラグが必要・部分実装・非推奨・実験的</td></tr>
+          <tr><td>Specifications</td><td>仕様書の該当節へのリンク（成熟度は出ないので、必要ならリンク先で確かめる）</td></tr>
+          <tr><td>列の Node.js・Deno・WebView</td><td>ブラウザ以外の実行環境での対応（JS・API のページ）</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>互換表はページの front-matter にある BCD のキー（例: <code>css.properties.gap</code>）から作られる。同じキーをコードで引けば同じデータが手に入る。</p>
+  </div>
+
+  <div class="panel card" id="p-base" hidden>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>状態</th><th>意味</th><th>使う判断の目安</th></tr></thead>
+        <tbody>
+          <tr><td>Limited availability</td><td>コアブラウザのどれかが未対応</td><td>フォールバックか <code>@supports</code> 付きで</td></tr>
+          <tr><td>Newly available</td><td>コアブラウザすべての最新版で対応</td><td>古い端末を切れるなら使える。迷うなら caniuse の % を見る</td></tr>
+          <tr><td>Widely available</td><td>Newly available から 30 か月経過</td><td>ほとんどのサイトで気にせず使える</td></tr>
+          <tr><td>Baseline 2024 など</td><td>その年に Newly available になった機能の集まり</td><td>「2023 年分まで使う」のように線を引ける</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>コアブラウザ: Chrome（デスクトップ・Android）、Edge、Firefox（デスクトップ・Android）、Safari（macOS・iOS）。Samsung Internet などはここに入らないので、必要なら caniuse の表で個別に見る。</p>
+  </div>
+
+  <h2 id="tools">ツールで使う</h2>
+  <p>サイトを目で見るのではなく、ビルドやエディタに判断させるときは次を使う。</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>パッケージ</th><th>中身</th><th>使い道</th></tr></thead>
+      <tbody>
+        <tr><td><code>caniuse-lite</code></td><td>caniuse のデータの軽量版</td><td>browserslist・Autoprefixer が内部で使う</td></tr>
+        <tr><td><code>@mdn/browser-compat-data</code></td><td>BCD そのもの（JSON）</td><td>自作のチェックツール、VS Code などの補完の対応表示</td></tr>
+        <tr><td><code>web-features</code></td><td>機能 ID・Baseline 状態・caniuse ID・BCD キーの対応</td><td>Baseline で判定する lint やダッシュボード</td></tr>
+        <tr><td><code>browserslist</code></td><td>対象ブラウザのクエリ</td><td>Babel・PostCSS・バンドラの出力対象を決める</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>browserslist でよく使うクエリ</h3>
+<pre><code># package.json の "browserslist" か .browserslistrc に書く
+baseline widely available          # Baseline Widely available を満たす版
+baseline newly available           # 最新の Baseline に対応する版
+baseline 2023                      # 2023 年分までの機能に対応する版
+defaults                           # &gt; 0.5%, last 2 versions, Firefox ESR, not dead
+&gt; 0.5% in JP, not dead             # 日本での利用率 0.5% 超
+cover 99.5%                        # 合計 99.5% を覆う最小の組み合わせ
+&gt; 1% in my stats                   # 自サイトの統計（browserslist-stats.json）</code></pre>
+<pre><code>npx browserslist                   # 今の設定でどの版が選ばれるか表示
+npx update-browserslist-db@latest  # caniuse-lite を更新（古いと「最新 2 版」がずれる）</code></pre>
+
+  <h3>BCD を直接引く</h3>
+<pre><code>import bcd from '@mdn/browser-compat-data' with { type: 'json' };
+const s = bcd.css.properties.gap.flex_context.__compat.support;
+console.log(s.safari);   // { version_added: '14.1' } のような形</code></pre>
+  <p class="note">キーの形は MDN の互換表のページ（front-matter の <code>browser-compat</code>）か、caniuse の <code>mdn-</code> の URL から逆算できる。</p>
+
+  <h2 id="steps">新しい機能を使うか決める手順</h2>
+  <ol class="steps">
+    <li><b>MDN で Baseline を見る</b>Widely available なら、基本はそのまま使ってよい。</li>
+    <li><b>Newly / Limited なら caniuse で % を見る</b>地域（日本など）や自サイトの統計を入れて、切り捨てる割合を数字で確かめる。</li>
+    <li><b>MDN の互換表を展開する</b>使う値・引数が個別に未対応でないか、注記に挙動の違いがないかを見る。</li>
+    <li><b>caniuse の Known issues を見る</b>独自 DB の機能なら、特定の版のバグがまとまっている。</li>
+    <li><b>対応外の環境をどうするか決める</b><code>@supports</code>・機能検出・polyfill・そのまま劣化させる、のどれかにする。</li>
+    <li><b>browserslist の設定と揃える</b>ビルドの対象ブラウザと、判断に使った基準が食い違っていないか確かめる。</li>
+  </ol>
+
+  <h2 id="myths">よくある誤解</h2>
+  <details class="myth"><summary>caniuse と MDN は別々に調べたデータなので、両方見れば裏が取れる</summary><p>caniuse の <code>mdn-</code> で始まる表と Baseline 表示は MDN の BCD をそのまま使っている。同じデータを 2 回見ているだけなので、食い違いを疑うなら caniuse 独自 DB の表（Known issues 付き）か、実機で確かめる。</p></details>
+  <details class="myth"><summary>caniuse で緑なら、どの値・引数でも動く</summary><p>caniuse の独自 DB の表は機能を大きな単位でまとめていて、基本的な対応しか見ていないことがある。値や引数ごとの違いは MDN の互換表を展開するか、caniuse の <code>mdn-</code> の表で個別に見る。</p></details>
+  <details class="myth"><summary>Baseline Widely available なら、すべてのユーザーで動く</summary><p>30 か月という線は、世界のおよそ 95% のユーザーに届くまでの期間を目安に決めたもの。コアブラウザ以外や更新しない端末は残るので、利用者層が偏るサイトは caniuse の地域別・自サイトの % で確かめる。</p></details>
+  <details class="myth"><summary>caniuse の Global % は自分のサイトの訪問者にも当てはまる</summary><p>Global % は StatCounter の世界全体の数字。業務システムや特定の国向けのサイトでは大きくずれるので、地域を指定するか GA4 の統計を取り込む。</p></details>
+  <details class="myth"><summary>browserslist の last 2 versions は常に今の最新 2 版を指す</summary><p>判定に使うのは手元の <code>caniuse-lite</code> のデータ。更新しないと古い時点の「最新 2 版」になるので、<code>npx update-browserslist-db@latest</code> を定期的に流す。</p></details>
+
+  <h2 id="sources">参考</h2>
+  <ul class="sources">
+    <li><a href="https://caniuse.com/">Can I use</a>（<a href="https://caniuse.com/ciu/about">About</a>・<a href="https://caniuse.com/usage-table">Usage table</a>）</li>
+    <li><a href="https://caniuse.com/feed/167">Caniuse News: web-features now included</a></li>
+    <li><a href="https://developer.mozilla.org/en-US/docs/MDN/Writing_guidelines/Page_structures/Compatibility_tables">MDN: Browser Compatibility tables and BCD</a></li>
+    <li><a href="https://github.com/mdn/browser-compat-data">mdn/browser-compat-data</a></li>
+    <li><a href="https://web.dev/baseline">web.dev: Baseline</a>・<a href="https://web-platform-dx.github.io/baseline/">WebDX: Baseline</a></li>
+    <li><a href="https://github.com/web-platform-dx/web-features">web-platform-dx/web-features</a></li>
+    <li><a href="https://browsersl.ist/">Browserslist</a>・<a href="https://web.dev/blog/browserslist-supports-baseline">Browserslist supports Baseline</a></li>
+  </ul>
+  <p class="note">確認日: 2026-11-29。caniuse の画面の項目名（Settings・Usage relative など）は変わることがある。</p>
+
+  <footer id="memo-backlink"><a href="index.html">&larr; 一覧に戻る</a></footer>
+</div>
+
+<script>
+document.querySelectorAll('.tabs').forEach(group => {
+  group.addEventListener('click', e => {
+    const tab = e.target.closest('.tab');
+    if (!tab) return;
+    group.querySelectorAll('.tab').forEach(t => {
+      const on = t === tab;
+      t.setAttribute('aria-selected', String(on));
+      document.getElementById(t.dataset.panel).hidden = !on;
+    });
+  });
+});
+</script>
+
+</body>
+</html>

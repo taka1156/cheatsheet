@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>core-js 使い方（バンドラーでの差し込み）</title>
+<meta name="description" content="core-js のエントリポイントの選び方と、Rsbuild・Rspack・Vite などのバンドラーでの polyfill の差し込み方、core-js 4 の unplugin の早見表。">
+<meta name="memo:tags" content="フロントエンド, 開発ツール">
+<meta name="memo:date" content="2026-11-29">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap">
+<style>
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --fg: #1c2230;
+  --fg-2: #5a6376;
+  --line: #dde1e8;
+  --accent: #0077b6; /* 実際の色は memo.config.json の branding で決まり、memo:head が上書きする */
+  --chip: #eceff4;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0a0e14;
+    --surface: #111823;
+    --fg: #cdd9e5;
+    --fg-2: #7d8b9d;
+    --line: #1e2d3d;
+    --accent: #00d4ff;
+    --chip: #18222f;
+  }
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: 'Noto Sans JP', system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.7;
+  padding: 40px 16px 72px;
+}
+.wrap { max-width: 880px; margin: 0 auto; }
+h1 {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: clamp(1.2rem, 4vw, 1.6rem);
+  color: var(--accent);
+  letter-spacing: 0.06em;
+}
+.subtitle { color: var(--fg-2); font-size: 0.85rem; margin: 4px 0 28px; }
+h2 {
+  font-size: 1.1rem;
+  margin: 36px 0 12px;
+  padding-left: 10px;
+  border-left: 3px solid var(--accent);
+}
+h3 { font-size: 0.95rem; margin: 18px 0 8px; }
+p { margin: 8px 0; }
+a { color: var(--accent); }
+code {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: max(0.85em, 0.68rem);
+  background: var(--chip);
+  padding: 1px 5px;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+pre {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.8rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  overflow-x: auto;
+  margin: 8px 0;
+}
+pre code { background: none; padding: 0; overflow-wrap: normal; }
+.panel pre { background: var(--bg); }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px 18px;
+}
+
+/* global と pure の比較 */
+.versus { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.versus .card h3 { margin: 0 0 6px; font-family: 'JetBrains Mono', ui-monospace, monospace; }
+.versus .card p { font-size: 0.86rem; }
+.versus ul { padding-left: 1.1em; font-size: 0.84rem; }
+@media (max-width: 599px) { .versus { grid-template-columns: 1fr; } }
+
+/* 表 */
+table { width: 100%; border-collapse: collapse; font-size: 0.84rem; min-width: 560px; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+th { font-size: 0.78rem; color: var(--fg-2); font-weight: 600; white-space: nowrap; }
+tr:last-child td { border-bottom: none; }
+td:first-child { white-space: nowrap; }
+/* スマホ幅: 1 行ずつ縦積み（1 列目を見出しにする） */
+@media (max-width: 599px) {
+  table { min-width: 0; }
+  thead { display: none; }
+  tbody tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  tbody tr:last-child { border-bottom: none; }
+  td, td:first-child { display: block; padding: 2px 0; border: none; white-space: normal; }
+  td:first-child { font-weight: 700; }
+}
+
+/* タブ */
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+.tab {
+  border: 1px solid var(--line);
+  background: var(--chip);
+  color: var(--fg-2);
+  border-radius: 999px;
+  padding: 5px 14px;
+  font: 600 0.78rem 'JetBrains Mono', ui-monospace, monospace;
+  cursor: pointer;
+}
+.tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.panel[hidden] { display: none; }
+
+footer#memo-backlink {
+  margin-top: 40px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  text-align: center;
+}
+footer#memo-backlink a {
+  display: inline-block;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg-2);
+  font: 600 12px/1.4 'JetBrains Mono', ui-monospace, monospace;
+  letter-spacing: .08em;
+  text-decoration: none;
+}
+footer#memo-backlink a:hover { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>core-js 使い方</h1>
+  <p class="subtitle">エントリポイントの選び方と、各バンドラーでの polyfill の差し込み方（core-js 3.51・4.0 alpha 時点）</p>
+
+  <div class="card summary">
+    <strong>ざっくり言うと</strong>
+    <ul>
+      <li>core-js は JS の組み込み機能（<code>Promise</code>・<code>Array.prototype.at</code> など）の polyfill 集で、構文の変換はしない。</li>
+      <li>手で <code>import 'core-js/actual'</code> するか、バンドラー側の仕組みで使った機能と targets を見て必要な分だけ差し込む。</li>
+      <li>core-js 4 では <code>@core-js/unplugin</code> で Babel なしに各バンドラーへ直接つなぐ予定（2026-11 時点で npm 未公開）。</li>
+    </ul>
+  </div>
+
+  <h2 id="what">core-js がやること・やらないこと</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>やりたいこと</th><th>担当</th><th>例</th></tr></thead>
+      <tbody>
+        <tr><td>無い組み込み機能を足す</td><td>core-js</td><td><code>Object.groupBy</code>、<code>Array.prototype.findLast</code>、<code>structuredClone</code></td></tr>
+        <tr><td>必要な polyfill だけ選んで import を入れる</td><td>バンドラーのプラグイン・SWC の <code>env</code> など</td><td>targets で未対応の機能だけ</td></tr>
+        <tr><td>新しい構文を古い構文に書き換える</td><td>トランスパイラ（SWC・esbuild・Oxc・Babel など）</td><td><code>a?.b</code>、private フィールド</td></tr>
+        <tr><td>async 関数・ジェネレータを ES5 で動かす</td><td><code>regenerator-runtime</code>（core-js には入っていない）</td><td>IE 11 などを対象にするとき</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="entry">エントリポイント</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>import</th><th>入るもの</th><th>使いどころ</th></tr></thead>
+      <tbody>
+        <tr><td><code>core-js/actual</code></td><td>安定した ES・Web 標準・Stage 3 の提案</td><td><b>迷ったらこれ</b>（公式の推奨）</td></tr>
+        <tr><td><code>core-js/stable</code></td><td>安定した ES・Web 標準</td><td>提案を一切入れたくないとき</td></tr>
+        <tr><td><code>core-js/es</code></td><td>安定した ES だけ</td><td>Web 標準（<code>structuredClone</code> など）は要らないとき</td></tr>
+        <tr><td><code>core-js</code>・<code>core-js/full</code></td><td>初期段階の提案まで全部</td><td>実験用。本番では避ける</td></tr>
+        <tr><td><code>core-js/actual/array/find-last</code></td><td>その機能だけ</td><td>必要なものが決まっているとき</td></tr>
+        <tr><td><code>core-js/proposals/…</code>・<code>core-js/stage/2</code></td><td>特定の提案・その段階以上の提案</td><td>提案を試すとき</td></tr>
+        <tr><td><code>core-js/modules/…</code></td><td>内部のモジュール</td><td>直接使わない（minor・patch で変わりうる）</td></tr>
+      </tbody>
+    </table>
+  </div>
+<pre><code>npm i core-js            # グローバルを書き換える版
+npm i core-js-pure       # グローバルを汚さない版（core-js 4 では @core-js/pure）
+npm i core-js-bundle     # ビルド済み 1 ファイル（&lt;script&gt; で読む）</code></pre>
+
+  <h2 id="pure">global 版と pure 版</h2>
+  <div class="versus">
+    <div class="card">
+      <h3>core-js</h3>
+      <p>ネイティブのプロトタイプやグローバルに直接足す。</p>
+<pre><code>import 'core-js/actual/array/at';
+[1, 2, 3].at(-1);</code></pre>
+      <ul>
+        <li>アプリ（ページ全体を自分が持つ）向け</li>
+        <li>自動で入れるなら <code>usage-global</code>・<code>entry-global</code></li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>core-js-pure</h3>
+      <p>グローバルを触らず、関数として import して使う。</p>
+<pre><code>import at from 'core-js-pure/actual/array/at';
+at([1, 2, 3], -1);</code></pre>
+      <ul>
+        <li>ライブラリ（利用者の環境を汚せない）向け</li>
+        <li>自動で入れるなら <code>usage-pure</code></li>
+      </ul>
+    </div>
+  </div>
+
+  <h2 id="bundlers">バンドラー別の差し込み方</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>バンドラー</th><th>今（core-js 3）の方法</th></tr></thead>
+      <tbody>
+        <tr><td>Rsbuild</td><td>組み込み: <code>output.polyfill</code>（中で SWC）</td></tr>
+        <tr><td>Rspack</td><td>組み込み: <code>builtin:swc-loader</code> の <code>env</code></td></tr>
+        <tr><td>Farm</td><td>組み込み: <code>compilation.presetEnv</code>（中で SWC。本番ビルドで自動。<code>node_modules</code> は既定で対象外なので <code>include</code> で足す）</td></tr>
+        <tr><td>webpack</td><td><code>swc-loader</code> の <code>env</code>（または <code>babel-loader</code>）</td></tr>
+        <tr><td>Vite</td><td>標準では入らない。<code>@vitejs/plugin-legacy</code> か手で import</td></tr>
+        <tr><td>Rolldown・Rollup</td><td>手で import（または Babel のプラグイン）</td></tr>
+        <tr><td>esbuild</td><td>手で import</td></tr>
+        <tr><td>Bun</td><td>手で import</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">core-js 4 では、どのバンドラーも <code>@core-js/unplugin</code> を plugins に足す形にそろう予定（<a href="#v4">下の節</a>）。手で import する場合を除き、targets は browserslist の設定（<code>.browserslistrc</code> や package.json）から読める。core-js の版は <code>"3.51"</code> のように minor まで書く。</p>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-panel="p-rsbuild">Rsbuild</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="p-swc">Rspack・webpack</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="p-vite">Vite</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="p-manual">手で import</button>
+  </div>
+
+  <div class="panel card" id="p-rsbuild">
+    <p>設定 1 行で、SWC が使った API を見て差し込む。core-js 3 は自分で入れる（Rsbuild 2 からは既定で依存しない）。</p>
+<pre><code>// rsbuild.config.ts
+export default {
+  output: {
+    polyfill: 'usage',   // 'entry' | 'usage' | 'off'（既定は 'off'）
+  },
+};</code></pre>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>値</th><th>動き</th></tr></thead>
+        <tbody>
+          <tr><td><code>'usage'</code></td><td>SWC で処理したファイルごとに、使った API の polyfill を入れる。SWC を通らないファイルは見ないので、依存パッケージは <code>source.include</code> に足す</td></tr>
+          <tr><td><code>'entry'</code></td><td>各エントリに、targets で足りない polyfill をまとめて入れる（使っていなくても入る）</td></tr>
+          <tr><td><code>'off'</code></td><td>入れない</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="panel card" id="p-swc" hidden>
+    <p>SWC の <code>env</code> に core-js の連携がある。Rspack は <code>builtin:swc-loader</code>、webpack は <code>swc-loader</code> に同じ形で書く。core-js 自身を SWC に通すと壊れるので除外する。</p>
+<pre><code>// rspack.config.mjs（webpack は loader: 'swc-loader'）
+export default {
+  module: {
+    rules: [{
+      test: /\.js$/,
+      exclude: /node_modules[\\/]core-js/,
+      use: {
+        loader: 'builtin:swc-loader',
+        options: {
+          env: { mode: 'usage', coreJs: '3.51' },
+        },
+      },
+    }],
+  },
+};</code></pre>
+    <p class="note"><code>mode</code> は <code>'usage'</code> か <code>'entry'</code>。SWC の <code>usage</code> は、<code>"foo"["a" + "t"]()</code> のような計算されたプロパティ名までは追わない。Rspack は <code>env.targets</code> を書かなければ Rspack の <code>target</code> から決める。</p>
+  </div>
+
+  <div class="panel card" id="p-vite" hidden>
+    <p>Vite 本体は polyfill を入れない。古いブラウザ向けには <code>@vitejs/plugin-legacy</code>（中で <code>@babel/preset-env</code> と core-js を使う）。モダン向けに少しだけ足すなら手で import でもよい。</p>
+<pre><code>// vite.config.js
+import legacy from '@vitejs/plugin-legacy'
+
+export default {
+  plugins: [
+    legacy({
+      targets: ['defaults', 'not IE 11'],
+      modernPolyfills: ['es.promise.finally'],
+    }),
+  ],
+}</code></pre>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>オプション</th><th>意味</th></tr></thead>
+        <tbody>
+          <tr><td><code>polyfills</code></td><td>legacy 用チャンクに入れる polyfill。core-js のパス（<code>es/map</code>）かモジュール名（<code>es.array.iterator</code>）</td></tr>
+          <tr><td><code>modernPolyfills</code></td><td>モダン用チャンクにも入れる polyfill。<code>true</code>（自動検出）は <code>modernTargets</code> を決めないと入れすぎになるので非推奨</td></tr>
+          <tr><td><code>renderLegacyChunks: false</code></td><td>legacy 用チャンクを作らず、モダン用に polyfill を足すためだけに使う</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="panel card" id="p-manual" hidden>
+    <p>どのバンドラーでも使える。targets による絞り込みは効かないので、全部入れるか、必要な機能を 1 つずつ書く。</p>
+<pre><code>// main.js の先頭
+import 'core-js/actual';                 // まとめて
+// または必要な分だけ
+import 'core-js/actual/array/find-last';
+import 'core-js/actual/structured-clone';</code></pre>
+  </div>
+
+  <h2 id="v4">core-js 4 の @core-js/unplugin</h2>
+  <p>unplugin の仕組みで、1 つのパッケージから Vite・webpack・Rollup・Rolldown・esbuild・Rspack・Rsbuild・Bun・Farm に同じ設定で差し込めるプラグイン。コードの解析は oxc-parser で行い、Babel は要らない。</p>
+  <p class="note">状態（2026-11-29）: core-js リポジトリの <code>v4</code> ブランチにあるが、npm にはまだ公開されていない（<code>core-js@4.0.0-alpha.1</code> は公開済み）。本番では今の方法を使い、試すだけにする。</p>
+<pre><code>// vite.config.js（webpack・rollup なども import 先を変えるだけ）
+import coreJS from '@core-js/unplugin/vite';
+
+export default {
+  plugins: [coreJS({
+    method: 'usage-global',
+    // version: 'node_modules'（既定。入っている core-js から自動で読む）
+    // targets: 省略すると browserslist の設定を使う
+  })],
+};</code></pre>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>import 先</th><th>バンドラー</th></tr></thead>
+      <tbody>
+        <tr><td><code>@core-js/unplugin/vite</code></td><td>Vite</td></tr>
+        <tr><td><code>@core-js/unplugin/webpack</code>・<code>/rspack</code>・<code>/rsbuild</code></td><td>webpack・Rspack・Rsbuild</td></tr>
+        <tr><td><code>@core-js/unplugin/rollup</code>・<code>/rolldown</code></td><td>Rollup・Rolldown</td></tr>
+        <tr><td><code>@core-js/unplugin/esbuild</code>・<code>/bun</code>・<code>/farm</code></td><td>esbuild・Bun・Farm</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>オプション</th><th>既定</th><th>意味</th></tr></thead>
+      <tbody>
+        <tr><td><code>method</code></td><td>必須</td><td><code>'usage-global'</code>・<code>'entry-global'</code>・<code>'usage-pure'</code>（pure は <code>@core-js/pure</code> を使う）</td></tr>
+        <tr><td><code>version</code></td><td><code>'node_modules'</code></td><td>入っている core-js の版を自動で読む。明示するなら <code>'4.1'</code> のように minor まで</td></tr>
+        <tr><td><code>targets</code></td><td>browserslist の設定</td><td>クエリか <code>{ chrome: 80 }</code> のような最小版</td></tr>
+        <tr><td><code>mode</code></td><td><code>'actual'</code></td><td>どの層まで入れるか: <code>'es'</code>・<code>'stable'</code>・<code>'actual'</code>・<code>'full'</code></td></tr>
+        <tr><td><code>include</code>・<code>exclude</code></td><td><code>[]</code></td><td>強制で入れる・外すモジュール。文字列は glob ではなく正規表現として扱われる</td></tr>
+        <tr><td><code>phase</code></td><td><code>'pre'</code></td><td><code>'pre'</code>・<code>'post'</code>・<code>'pre+post'</code>。<code>'post'</code> はほかのプラグインが出したヘルパーも見るが、型情報が消えて入れすぎることがある。<code>'pre+post'</code> は前後 2 回走る（Bun・esbuild では <code>'post'</code> 1 回になる）</td></tr>
+        <tr><td><code>debug</code></td><td><code>false</code></td><td>何を入れたかを表示</td></tr>
+      </tbody>
+    </table>
+  </div>
+<pre><code>// 差し込みを止めるコメント
+// core-js-disable-file
+arr.includes(x); // core-js-disable-line
+// core-js-disable-next-line -- 自前の実装を使う
+arr.includes(x);</code></pre>
+  <p class="note">Flow の構文は解析できない。Vite の依存の事前バンドル（optimizeDeps）の結果は対象外なので、通したい依存は <code>optimizeDeps.exclude</code> に入れる。Babel を使い続けるプロジェクト向けには <code>@core-js/babel-plugin</code>（alpha）がある。</p>
+
+  <h2 id="babel">Babel を使う場合</h2>
+  <p>構文の変換を Babel でしている場合だけ必要。Babel 8 では preset-env の <code>useBuiltIns</code>・<code>corejs</code> が消え、<code>babel-plugin-polyfill-corejs3</code> に一本化された（Babel 7 でも使える）。</p>
+<pre><code>// babel.config.json
+{
+  "targets": "defaults",
+  "presets": ["@babel/preset-env"],
+  "plugins": [["polyfill-corejs3", { "method": "usage-global", "version": "3.51" }]]
+}</code></pre>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Babel 7 の書き方</th><th>Babel 8 での書き方</th></tr></thead>
+      <tbody>
+        <tr><td>preset-env <code>useBuiltIns: "usage"</code> + <code>corejs</code></td><td><code>polyfill-corejs3</code> の <code>method: "usage-global"</code></td></tr>
+        <tr><td>preset-env <code>useBuiltIns: "entry"</code> + <code>corejs</code></td><td><code>polyfill-corejs3</code> の <code>method: "entry-global"</code></td></tr>
+        <tr><td>transform-runtime <code>corejs: 3</code></td><td>transform-runtime から <code>corejs</code> を消し、<code>method: "usage-pure"</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note"><code>version</code> の既定は <code>"3.0"</code> で、<code>usage-*</code> のときだけ効く。以前の <code>corejs: 3</code> も <code>3.0</code> の意味なので、<code>"3.51"</code> に上げると差し込まれる polyfill が増える。Babel 8 は targets 未指定だと Browserslist の <code>defaults</code> 扱いで、ES5 には変換しない。そのほかの変更は公式の移行ガイドを見る。</p>
+
+  <h2 id="myths">よくある誤解</h2>
+  <details class="myth"><summary>トランスパイラを通せば、新しいメソッドも古いブラウザで動く</summary><p>SWC・esbuild・Oxc・Babel が書き換えるのは構文だけ。<code>Object.groupBy</code> のような組み込み機能は、core-js を差し込む設定をしないと古いブラウザで <code>undefined</code> のまま。</p></details>
+  <details class="myth"><summary>core-js を自動で入れるには Babel が必要</summary><p>Rsbuild・Rspack・webpack・Farm は SWC の機能で差し込める。core-js 4 の <code>@core-js/unplugin</code> が出れば、Vite・Rolldown・esbuild なども Babel なしで差し込める。</p></details>
+  <details class="myth"><summary>版の指定は 3 と書けば最新の core-js 3 として扱われる</summary><p><code>3</code> は <code>3.0</code> の意味で、3.0 以降に増えた機能は差し込まれない。<code>"3.51"</code> のように minor まで書く。</p></details>
+  <details class="myth"><summary>import 'core-js' が一番安全な書き方</summary><p><code>core-js</code>（<code>full</code>）は初期段階の提案まで入り、提案の仕様が変われば挙動も変わる。本番は <code>core-js/actual</code> か <code>core-js/stable</code> を使う。</p></details>
+  <details class="myth"><summary>ライブラリでも global 版の polyfill を入れてよい</summary><p>global 版はグローバルを書き換えるので、利用者のアプリの polyfill や機能判定とぶつかる。ライブラリは pure 版（<code>usage-pure</code>）にするか、polyfill を入れず利用者に任せる。</p></details>
+
+  <h2 id="related">関連メモ</h2>
+  <ul class="related">
+    <li><a href="caniuse-mdn.html">caniuse と MDN の使い分け</a> — targets を決める browserslist のクエリと、機能ごとの対応の調べ方</li>
+  </ul>
+
+  <h2 id="sources">参考</h2>
+  <ul class="sources">
+    <li><a href="https://core-js.io/docs/">core-js: Usage</a>・<a href="https://core-js.io/v4/docs/">core-js v4 docs</a></li>
+    <li><a href="https://github.com/zloirock/core-js/tree/v4/packages/core-js-unplugin">core-js-unplugin（v4 ブランチ）</a></li>
+    <li><a href="https://rsbuild.rs/config/output/polyfill">Rsbuild: output.polyfill</a></li>
+    <li><a href="https://rspack.rs/guide/features/builtin-swc-loader">Rspack: Builtin swc-loader</a>・<a href="https://swc.rs/docs/preset-env/">SWC: preset-env</a></li>
+    <li><a href="https://npmjs.com/package/@vitejs/plugin-legacy">@vitejs/plugin-legacy</a></li>
+    <li><a href="https://babeljs.io/blog/2026/06/16/8.0.0">Babel 8 リリース記事</a>・<a href="https://babeljs.io/docs/v8-migration">Upgrade to Babel 8</a>・<a href="https://github.com/babel/babel-polyfills">babel-polyfills</a></li>
+  </ul>
+  <p class="note">確認日: 2026-11-29（core-js 3.51.0、core-js 4.0.0-alpha.1、@core-js/unplugin は v4 ブランチの 4.0.0-alpha.1）。</p>
+
+  <footer id="memo-backlink"><a href="index.html">&larr; 一覧に戻る</a></footer>
+</div>
+
+<script>
+document.querySelectorAll('.tabs').forEach(group => {
+  group.addEventListener('click', e => {
+    const tab = e.target.closest('.tab');
+    if (!tab) return;
+    group.querySelectorAll('.tab').forEach(t => {
+      const on = t === tab;
+      t.setAttribute('aria-selected', String(on));
+      document.getElementById(t.dataset.panel).hidden = !on;
+    });
+  });
+});
+</script>
+
+</body>
+</html>

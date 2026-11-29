@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>vanilla-extract 使い方</title>
+<meta name="description" content="vanilla-extract の導入、style・テーマ・変数の API、recipes・sprinkles・dynamic の使い方と書き方の制約を早見表に。">
+<meta name="memo:tags" content="フロントエンド">
+<meta name="memo:date" content="2026-11-29">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap">
+<style>
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --fg: #1c2230;
+  --fg-2: #5a6376;
+  --line: #dde1e8;
+  --accent: #0077b6; /* 実際の色は memo.config.json の branding で決まり、memo:head が上書きする */
+  --chip: #eceff4;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0a0e14;
+    --surface: #111823;
+    --fg: #cdd9e5;
+    --fg-2: #7d8b9d;
+    --line: #1e2d3d;
+    --accent: #00d4ff;
+    --chip: #18222f;
+  }
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: 'Noto Sans JP', system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.7;
+  padding: 40px 16px 72px;
+}
+.wrap { max-width: 880px; margin: 0 auto; }
+h1 {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: clamp(1.2rem, 4vw, 1.6rem);
+  color: var(--accent);
+  letter-spacing: 0.06em;
+}
+.subtitle { color: var(--fg-2); font-size: 0.85rem; margin: 4px 0 28px; }
+h2 {
+  font-size: 1.1rem;
+  margin: 36px 0 12px;
+  padding-left: 10px;
+  border-left: 3px solid var(--accent);
+}
+h3 { font-size: 0.95rem; margin: 18px 0 6px; }
+p { margin: 8px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 1.4em; margin: 8px 0; }
+li { margin: 2px 0; }
+code {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: max(0.85em, 0.68rem);
+  background: var(--chip);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+pre {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.8rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  overflow-x: auto;
+  margin: 8px 0;
+}
+pre code { background: none; padding: 0; font-size: inherit; }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px 18px;
+}
+
+/* 表 */
+table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+th { background: var(--chip); font-weight: 600; white-space: nowrap; }
+td:first-child { white-space: nowrap; }
+td code, th code { word-break: break-word; }
+@media (max-width: 600px) {
+  .stack table, .stack tbody { display: block; }
+  .stack thead { display: none; }
+  .stack tr { display: block; border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; padding: 8px 12px; background: var(--surface); }
+  .stack td { display: block; border: none; padding: 1px 0; white-space: normal; }
+  .stack td[data-l]::before { content: attr(data-l) '：'; color: var(--fg-2); font-size: 0.78rem; white-space: nowrap; }
+  .stack td:first-child code { font-weight: 700; }
+}
+
+/* 流れ */
+.pipe { display: flex; align-items: stretch; gap: 8px; }
+.pipe .st {
+  flex: 1; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--surface);
+  font-size: 0.8rem; min-width: 0;
+}
+.pipe .st b { display: block; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 0.82rem; }
+.pipe .st span { color: var(--fg-2); }
+.pipe .ar { align-self: center; color: var(--fg-2); font-family: 'JetBrains Mono', ui-monospace, monospace; }
+.pipe .ar::before { content: '→'; }
+@media (max-width: 600px) {
+  .pipe { flex-direction: column; }
+  .pipe .ar { align-self: center; }
+  .pipe .ar::before { content: '↓'; }
+}
+
+/* タブ */
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.tab {
+  border: 1px solid var(--line);
+  background: var(--chip);
+  color: var(--fg-2);
+  border-radius: 999px;
+  padding: 5px 14px;
+  min-height: 30px;
+  font: 600 0.78rem 'JetBrains Mono', ui-monospace, monospace;
+  cursor: pointer;
+}
+.tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.panel[hidden] { display: none; }
+.panel > p:first-child { margin-top: 0; }
+
+footer#memo-backlink {
+  margin-top: 40px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  text-align: center;
+}
+footer#memo-backlink a {
+  display: inline-block;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg-2);
+  font: 600 12px/1.4 'JetBrains Mono', ui-monospace, monospace;
+  letter-spacing: .08em;
+  text-decoration: none;
+}
+footer#memo-backlink a:hover { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>vanilla-extract 使い方</h1>
+  <p class="subtitle">TypeScript で書いた CSS をビルド時に静的な .css に変える、ゼロランタイムの CSS-in-TS（@vanilla-extract/css 1.21 時点）</p>
+
+  <div class="card summary">
+    <strong>ざっくり言うと</strong>
+    <ul>
+      <li>vanilla-extract は <code>.css.ts</code> ファイルに型付きでスタイルを書き、ビルド時に CSS ファイルとクラス名に変える。</li>
+      <li>実行時に CSS は作らないので、値を動的に変えたいときは CSS 変数と <code>assignInlineVars</code> を使う。</li>
+      <li>バリアントは <code>recipes</code>、ユーティリティクラスは <code>sprinkles</code> と、必要な機能を別パッケージで足す。</li>
+    </ul>
+  </div>
+
+  <h2 id="flow">動く流れ</h2>
+  <div class="card">
+    <div class="pipe" role="img" aria-label="css.ts ファイルをバンドラーのプラグインがビルド時に評価し、CSS ファイルとクラス名の文字列を出力する流れ">
+      <div class="st"><b>button.css.ts</b><span><code>style()</code> などで書いたスタイル（TypeScript）</span></div>
+      <div class="ar" aria-hidden="true"></div>
+      <div class="st"><b>バンドラーのプラグイン</b><span>ビルド時に <code>.css.ts</code> を実行して評価する</span></div>
+      <div class="ar" aria-hidden="true"></div>
+      <div class="st"><b>.css ＋ クラス名</b><span>CSS は静的ファイルに、JS 側には <code>'button_base__1x2y3z0'</code> のような文字列だけが残る</span></div>
+    </div>
+  </div>
+
+  <h2 id="setup">導入</h2>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-panel="s-vite">Vite</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="s-next">Next.js</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="s-test">テスト</button>
+  </div>
+  <div class="panel card" id="s-vite">
+<pre><code>npm install @vanilla-extract/css
+npm install -D @vanilla-extract/vite-plugin</code></pre>
+<pre><code>// vite.config.ts
+import { defineConfig } from 'vite';
+import { vanillaExtractPlugin } from '@vanilla-extract/vite-plugin';
+
+export default defineConfig({
+  plugins: [vanillaExtractPlugin()],
+});</code></pre>
+    <p class="note">Vite プラグインはアプリ向け。ライブラリをビルドするときは Rollup プラグイン（<code>@vanilla-extract/rollup-plugin</code>）を使う。ほかに esbuild・webpack・Parcel・Astro などの統合がある。</p>
+  </div>
+  <div class="panel card" id="s-next" hidden>
+<pre><code>npm install -D @vanilla-extract/next-plugin</code></pre>
+<pre><code>// next.config.ts
+import type { NextConfig } from 'next';
+import { createVanillaExtractPlugin } from '@vanilla-extract/next-plugin';
+
+const withVanillaExtract = createVanillaExtractPlugin();
+const nextConfig: NextConfig = {};
+export default withVanillaExtract(nextConfig);</code></pre>
+    <p class="note">現行の 2.5 系は Next.js 12.1.7 以上で webpack に対応。Turbopack は Next.js 16 以上だけで使え、まだ実験的（<code>unstable_turbopack</code>）。次のメジャー版で Next.js 16 未満の対応を打ち切る予定。</p>
+  </div>
+  <div class="panel card" id="s-test" hidden>
+    <p>Vitest は Vite の設定をそのまま使うので追加設定はいらない。Vite を使っていないなら <code>vitest.config.ts</code> に <code>vanillaExtractPlugin()</code> を足す。Jest は <code>@vanilla-extract/jest-transform</code>。</p>
+<pre><code>// jest.config.js
+{
+  "transform": { "\\.css\\.ts$": "@vanilla-extract/jest-transform" }
+}
+
+// スタイルの注入が不要なテストを速くする（setupTests.ts）
+import '@vanilla-extract/css/disableRuntimeStyles';</code></pre>
+    <p class="note">Jest で <code>\.css$</code> をモックする設定があると <code>.css.ts</code> の import まで壊れるので外す。</p>
+  </div>
+
+  <h2 id="api">@vanilla-extract/css の API</h2>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-panel="a-style">スタイル</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="a-theme">テーマ・変数</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="a-global">グローバル・その他</button>
+  </div>
+  <div class="panel" id="a-style">
+    <div class="table-wrap stack">
+      <table>
+        <thead><tr><th>API</th><th>返すもの</th><th>メモ</th></tr></thead>
+        <tbody>
+          <tr><td data-l="API"><code>style(obj)</code></td><td data-l="返すもの">クラス名</td><td data-l="メモ">基本。配列を渡すと合成（<code>style([base, { … }])</code>）</td></tr>
+          <tr><td data-l="API"><code>styleVariants(map)</code></td><td data-l="返すもの">キー → クラス名</td><td data-l="メモ">props とクラスの対応表。第 2 引数に変換関数も渡せる</td></tr>
+          <tr><td data-l="API"><code>keyframes(obj)</code></td><td data-l="返すもの">アニメーション名</td><td data-l="メモ"><code>animation: `${spin} 1s linear infinite`</code></td></tr>
+          <tr><td data-l="API"><code>fontFace(obj)</code></td><td data-l="返すもの">フォント名</td><td data-l="メモ"><code>fontFamily</code> に渡す</td></tr>
+          <tr><td data-l="API"><code>createContainer()</code></td><td data-l="返すもの">コンテナ名</td><td data-l="メモ">コンテナクエリの名前の衝突を防ぐ</td></tr>
+          <tr><td data-l="API"><code>layer(name?)</code></td><td data-l="返すもの">レイヤー名</td><td data-l="メモ"><code>@layer</code>。<code>{ parent }</code> で入れ子</td></tr>
+          <tr><td data-l="API"><code>createViewTransition()</code></td><td data-l="返すもの">遷移名</td><td data-l="メモ"><code>viewTransitionName</code> に渡す</td></tr>
+        </tbody>
+      </table>
+    </div>
+<pre><code>// box.css.ts
+import { style } from '@vanilla-extract/css';
+
+export const box = style({
+  padding: 10,                       // 数値は px（flexGrow など単位なしのプロパティを除く）
+  WebkitTapHighlightColor: 'transparent', // ベンダープレフィックスは PascalCase
+  ':hover': { color: 'red' },        // 単純な疑似クラスはトップレベルに
+  selectors: {
+    '&:not(:last-child)': { marginBottom: 8 },
+    [`${parent}:focus &`]: { outline: '2px solid' }, // 他のクラスを参照してもよい
+  },
+  '@media': { 'screen and (min-width: 768px)': { padding: 16 } },
+  '@supports': { '(display: grid)': { display: 'grid' } },
+  '@container': { [`${sidebar} (min-width: 400px)`]: { display: 'flex' } },
+});</code></pre>
+  </div>
+  <div class="panel" id="a-theme" hidden>
+    <div class="table-wrap stack">
+      <table>
+        <thead><tr><th>API</th><th>メモ</th></tr></thead>
+        <tbody>
+          <tr><td data-l="API"><code>createTheme(tokens)</code></td><td data-l="メモ"><code>[themeClass, vars]</code> を返す。クラスを付けた要素の中で変数が有効</td></tr>
+          <tr><td data-l="API"><code>createTheme(vars, tokens)</code></td><td data-l="メモ">同じ形の別テーマ（クラスだけ返す）。値が欠けると型エラー</td></tr>
+          <tr><td data-l="API"><code>createThemeContract(shape)</code></td><td data-l="メモ">値なし（<code>null</code>）で形と変数名だけ決める。テーマを別ファイルに分けて遅延読み込みできる</td></tr>
+          <tr><td data-l="API"><code>createGlobalTheme(':root', tokens)</code></td><td data-l="メモ">セレクタに直接変数を置く。<code>vars</code> を返す</td></tr>
+          <tr><td data-l="API"><code>createVar()</code></td><td data-l="メモ">スコープ付きの CSS 変数 1 個。<code>{ syntax, inherits, initialValue }</code> を渡すと <code>@property</code> になる</td></tr>
+          <tr><td data-l="API"><code>fallbackVar(v, '14px')</code></td><td data-l="メモ"><code>var(--x, 14px)</code> を作る</td></tr>
+          <tr><td data-l="API"><code>assignVars(vars, tokens)</code></td><td data-l="メモ"><code>style</code> の <code>vars</code> の中で、契約の変数をまとめて代入（メディアクエリで切り替えるとき）</td></tr>
+        </tbody>
+      </table>
+    </div>
+<pre><code>// theme.css.ts
+import { createThemeContract, createTheme, style } from '@vanilla-extract/css';
+
+export const vars = createThemeContract({
+  color: { bg: null, text: null, brand: null },
+});
+
+export const lightTheme = createTheme(vars, {
+  color: { bg: '#fff', text: '#111', brand: '#2563eb' },
+});
+export const darkTheme = createTheme(vars, {
+  color: { bg: '#111', text: '#eee', brand: '#60a5fa' },
+});
+
+export const card = style({
+  background: vars.color.bg,   // → var(--color-bg__abc123)
+  color: vars.color.text,
+});</code></pre>
+    <p class="note"><code>&lt;html className={darkTheme}&gt;</code> のようにテーマのクラスを親に付けて切り替える。</p>
+  </div>
+  <div class="panel" id="a-global" hidden>
+    <div class="table-wrap stack">
+      <table>
+        <thead><tr><th>API</th><th>メモ</th></tr></thead>
+        <tbody>
+          <tr><td data-l="API"><code>globalStyle(selector, obj)</code></td><td data-l="メモ">任意のセレクタ。子孫を装飾したいときは <code>globalStyle(`${box} &gt; a`, …)</code></td></tr>
+          <tr><td data-l="API"><code>globalKeyframes</code>・<code>globalFontFace</code></td><td data-l="メモ">名前をそのまま使う版</td></tr>
+          <tr><td data-l="API"><code>globalLayer</code>・<code>createGlobalVar</code></td><td data-l="メモ">スコープを付けない名前で作る</td></tr>
+          <tr><td data-l="API"><code>createGlobalThemeContract</code></td><td data-l="メモ">変数名を自分で決める契約（外部の CSS と変数を共有する）</td></tr>
+          <tr><td data-l="API"><code>calc</code>（<code>@vanilla-extract/css-utils</code>）</td><td data-l="メモ"><code>calc(vars.space).multiply(2).negate().toString()</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <h2 id="recipes">recipes（バリアント）</h2>
+  <div class="card">
+<pre><code>npm install @vanilla-extract/recipes</code></pre>
+<pre><code>// button.css.ts
+import { recipe, type RecipeVariants } from '@vanilla-extract/recipes';
+
+export const button = recipe({
+  base: { borderRadius: 6 },
+  variants: {
+    tone: { primary: { background: 'blue' }, ghost: { background: 'transparent' } },
+    size: { sm: { padding: '4px 8px' }, md: { padding: '8px 16px' } },
+    block: { true: { width: '100%' } },     // 真偽値のバリアント
+  },
+  compoundVariants: [
+    { variants: { tone: 'ghost', size: 'md' }, style: { textDecoration: 'underline' } },
+  ],
+  defaultVariants: { tone: 'primary', size: 'md' },
+});
+
+export type ButtonVariants = RecipeVariants&lt;typeof button&gt;;
+
+// Button.tsx
+&lt;button className={button({ tone: 'ghost', block: true })} /&gt;</code></pre>
+    <p class="note">CSS はビルド時にすべて生成され、実行時の <code>button()</code> はクラス名を選んで連結するだけ。</p>
+  </div>
+
+  <h2 id="sprinkles">sprinkles（ユーティリティクラス）</h2>
+  <div class="card">
+<pre><code>npm install @vanilla-extract/sprinkles</code></pre>
+<pre><code>// sprinkles.css.ts
+import { defineProperties, createSprinkles } from '@vanilla-extract/sprinkles';
+
+const space = { none: 0, sm: '4px', md: '8px', lg: '16px' };
+
+const responsive = defineProperties({
+  conditions: {
+    mobile: {},
+    tablet: { '@media': 'screen and (min-width: 768px)' },
+    desktop: { '@media': 'screen and (min-width: 1024px)' },
+  },
+  defaultCondition: 'mobile',
+  responsiveArray: ['mobile', 'tablet', 'desktop'],
+  properties: {
+    display: ['none', 'flex', 'block'],
+    flexDirection: ['row', 'column'],
+    gap: space,
+    paddingTop: space, paddingBottom: space, paddingLeft: space, paddingRight: space,
+  },
+  shorthands: {
+    padding: ['paddingTop', 'paddingBottom', 'paddingLeft', 'paddingRight'],
+    paddingX: ['paddingLeft', 'paddingRight'],
+  },
+});
+
+export const sprinkles = createSprinkles(responsive);
+export type Sprinkles = Parameters&lt;typeof sprinkles&gt;[0];
+
+// 使う側（.css.ts の中でも実行時でもよい）
+sprinkles({ display: 'flex', flexDirection: { mobile: 'column', desktop: 'row' }, gap: 'md' });
+sprinkles({ display: ['block', 'flex'] });  // responsiveArray の順</code></pre>
+    <p class="note">定義した組み合わせの分だけ CSS が事前に出力される。値を増やすほど CSS が大きくなる。</p>
+  </div>
+
+  <h2 id="dynamic">dynamic（実行時に変数を代入）</h2>
+  <div class="card">
+<pre><code>npm install @vanilla-extract/dynamic</code></pre>
+<pre><code>import { assignInlineVars } from '@vanilla-extract/dynamic';
+import { container, brandColor } from './styles.css';
+
+&lt;section
+  className={container}
+  style={assignInlineVars({ [brandColor]: props.color })}
+/&gt;
+// → style="--brandColor__8uideo0: pink"
+// 契約ごと渡す形: assignInlineVars(vars, { color: { … } })</code></pre>
+    <p class="note">値が <code>null</code>・<code>undefined</code> の変数は出力から省かれる（契約を渡す形では使えない）。</p>
+  </div>
+
+  <h2 id="rules">書き方の制約</h2>
+  <ol class="steps">
+    <li><b>スタイルは .css.ts の中だけで作る</b><code>style()</code> などはビルド時に評価されるので、コンポーネントのファイルで呼ぶとエラーになる。実行時に呼んでよいのは <code>recipe()</code>・<code>sprinkles()</code> が返した関数と <code>assignInlineVars</code>。</li>
+    <li><b>selectors は &amp; を対象にする</b>1 つのスタイルは自分の要素だけを装飾する。<code>'&amp; a[href]'</code> のように子孫を対象にするとエラーなので、子孫には <code>globalStyle</code> を使うか、子に別のクラスを付ける。</li>
+    <li><b>.css.ts から export できるのはシリアライズできる値</b>クラス名・変数・文字列・オブジェクトなど。<code>recipe</code> のような関数は関数シリアライズの仕組み（<code>addFunctionSerializer</code>）で書き出される。</li>
+    <li><b>動的な値は CSS 変数で渡す</b>props の値ごとにクラスは作れない。<code>createVar()</code> で変数を作り、実行時に <code>assignInlineVars</code> で入れる。</li>
+  </ol>
+
+  <h2 id="compare">Tailwind CSS との使い分け</h2>
+  <div class="table-wrap stack">
+    <table>
+      <thead><tr><th>観点</th><th>vanilla-extract</th><th>Tailwind CSS</th></tr></thead>
+      <tbody>
+        <tr><td data-l="観点">書く場所</td><td data-l="vanilla-extract">別ファイル（<code>.css.ts</code>）</td><td data-l="Tailwind CSS">マークアップの <code>class</code></td></tr>
+        <tr><td data-l="観点">型</td><td data-l="vanilla-extract">プロパティ・テーマ・バリアントが TypeScript で補完・検査される</td><td data-l="Tailwind CSS">文字列（エディタ拡張で補完）</td></tr>
+        <tr><td data-l="観点">トークン</td><td data-l="vanilla-extract"><code>createTheme</code> の契約</td><td data-l="Tailwind CSS"><code>@theme</code> の CSS 変数</td></tr>
+        <tr><td data-l="観点">ビルド</td><td data-l="vanilla-extract">バンドラーのプラグインが必須</td><td data-l="Tailwind CSS">プラグインか CLI</td></tr>
+        <tr><td data-l="観点">向く場面</td><td data-l="vanilla-extract">型で縛った設計システム・ライブラリ</td><td data-l="Tailwind CSS">画面を速く組む・shadcn/ui を使う</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="myths">よくある誤解</h2>
+  <details class="myth"><summary>CSS-in-JS なので実行時にスタイルを生成するコストがある</summary><p>スタイルはビルド時に静的な CSS ファイルになる。実行時に残るのはクラス名の文字列と、<code>recipes</code>・<code>sprinkles</code>・<code>dynamic</code> の小さな関数だけ。</p></details>
+  <details class="myth"><summary>props の値を style() に渡せば動的なスタイルになる</summary><p><code>style()</code> はビルド時に 1 回だけ評価されるので、実行時の値は入らない。値が変わる所は <code>createVar()</code> と <code>assignInlineVars</code> で CSS 変数として渡す。</p></details>
+  <details class="myth"><summary>Vite プラグインでコンポーネントライブラリもビルドできる</summary><p>公式は Vite プラグインでのライブラリのビルドをサポート外としている。動いて見えても保証されないので、Rollup プラグインを使う。</p></details>
+  <details class="myth"><summary>createTheme で作ったテーマは自動でページ全体に効く</summary><p><code>createTheme</code> はクラスを返すだけなので、そのクラスを付けた要素の中でだけ変数が定義される。ページ全体なら <code>&lt;html&gt;</code> に付けるか、<code>createGlobalTheme(':root', …)</code> を使う。</p></details>
+
+  <h2 id="related">関連メモ</h2>
+  <ul class="related">
+    <li><a href="tailwindcss.html">Tailwind CSS 使い方</a> — クラスをマークアップに並べる方式。上の使い分けの相手</li>
+    <li><a href="react-aria-components.html">React Aria Components 使い方</a> — スタイルを持たないので vanilla-extract のクラスをそのまま渡せる</li>
+  </ul>
+
+  <h2 id="sources">参考</h2>
+  <ul class="sources">
+    <li><a href="https://vanilla-extract.style/documentation/getting-started/">Getting Started</a>・<a href="https://vanilla-extract.style/documentation/styling/">Styling</a>・<a href="https://vanilla-extract.style/documentation/theming/">Theming</a></li>
+    <li><a href="https://vanilla-extract.style/documentation/integrations/vite/">Vite</a>・<a href="https://vanilla-extract.style/documentation/integrations/next/">Next.js</a>・<a href="https://vanilla-extract.style/documentation/test-environments/">Test Environments</a></li>
+    <li><a href="https://vanilla-extract.style/documentation/packages/recipes/">Recipes</a>・<a href="https://vanilla-extract.style/documentation/packages/sprinkles/">Sprinkles</a>・<a href="https://vanilla-extract.style/documentation/packages/dynamic/">Dynamic</a></li>
+    <li><a href="https://github.com/vanilla-extract-css/vanilla-extract">vanilla-extract（GitHub）</a></li>
+  </ul>
+  <p class="note">確認日: 2026-11-29（@vanilla-extract/css 1.21.3・vite-plugin 5.2.6・next-plugin 2.5.2・recipes 0.5.7・sprinkles 1.7.1）。コード例は Vite でビルドして確かめた。</p>
+
+  <footer id="memo-backlink"><a href="index.html">&larr; 一覧に戻る</a></footer>
+</div>
+
+<script>
+document.querySelectorAll('.tabs').forEach(group => {
+  group.addEventListener('click', e => {
+    const tab = e.target.closest('.tab');
+    if (!tab) return;
+    group.querySelectorAll('.tab').forEach(t => {
+      const on = t === tab;
+      t.setAttribute('aria-selected', String(on));
+      document.getElementById(t.dataset.panel).hidden = !on;
+    });
+  });
+});
+</script>
+
+</body>
+</html>

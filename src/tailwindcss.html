@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tailwind CSS 使い方</title>
+<meta name="description" content="Tailwind CSS v4 の導入、クラスの読み方、@theme などの CSS ディレクティブ、バリアント、v3 からの変更点を早見表に。">
+<meta name="memo:tags" content="フロントエンド">
+<meta name="memo:date" content="2026-11-29">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap">
+<style>
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --fg: #1c2230;
+  --fg-2: #5a6376;
+  --line: #dde1e8;
+  --accent: #0077b6; /* 実際の色は memo.config.json の branding で決まり、memo:head が上書きする */
+  --chip: #eceff4;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0a0e14;
+    --surface: #111823;
+    --fg: #cdd9e5;
+    --fg-2: #7d8b9d;
+    --line: #1e2d3d;
+    --accent: #00d4ff;
+    --chip: #18222f;
+  }
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: 'Noto Sans JP', system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.7;
+  padding: 40px 16px 72px;
+}
+.wrap { max-width: 880px; margin: 0 auto; }
+h1 {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: clamp(1.2rem, 4vw, 1.6rem);
+  color: var(--accent);
+  letter-spacing: 0.06em;
+}
+.subtitle { color: var(--fg-2); font-size: 0.85rem; margin: 4px 0 28px; }
+h2 {
+  font-size: 1.1rem;
+  margin: 36px 0 12px;
+  padding-left: 10px;
+  border-left: 3px solid var(--accent);
+}
+h3 { font-size: 0.95rem; margin: 18px 0 6px; }
+p { margin: 8px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 1.4em; margin: 8px 0; }
+li { margin: 2px 0; }
+code {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: max(0.85em, 0.68rem);
+  background: var(--chip);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+pre {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.8rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  overflow-x: auto;
+  margin: 8px 0;
+}
+pre code { background: none; padding: 0; font-size: inherit; }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px 18px;
+}
+
+/* 表 */
+table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+th { background: var(--chip); font-weight: 600; white-space: nowrap; }
+td:first-child { white-space: nowrap; }
+td code, th code { word-break: break-word; }
+@media (max-width: 600px) {
+  .stack table, .stack tbody { display: block; }
+  .stack thead { display: none; }
+  .stack tr { display: block; border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; padding: 8px 12px; background: var(--surface); }
+  .stack td { display: block; border: none; padding: 1px 0; white-space: normal; }
+  .stack td[data-l]::before { content: attr(data-l) '：'; color: var(--fg-2); font-size: 0.78rem; white-space: nowrap; }
+  .stack td:first-child code { font-weight: 700; }
+}
+
+/* クラス名の分解図 */
+.anatomy { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
+.anatomy .part {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  padding: 6px 10px;
+  min-width: 0;
+  text-align: center;
+}
+.anatomy .part code { display: block; background: none; padding: 0; font-size: 0.95rem; font-weight: 700; }
+.anatomy .part span { display: block; color: var(--fg-2); font-size: 0.75rem; }
+.anatomy-out { margin-top: 10px; }
+
+/* 流れ */
+.pipe { display: flex; align-items: stretch; gap: 8px; }
+.pipe .st {
+  flex: 1; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--surface);
+  font-size: 0.8rem; min-width: 0;
+}
+.pipe .st b { display: block; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 0.82rem; }
+.pipe .st span { color: var(--fg-2); }
+.pipe .ar { align-self: center; color: var(--fg-2); font-family: 'JetBrains Mono', ui-monospace, monospace; }
+.pipe .ar::before { content: '→'; }
+@media (max-width: 600px) {
+  .pipe { flex-direction: column; }
+  .pipe .ar { align-self: center; }
+  .pipe .ar::before { content: '↓'; }
+}
+
+/* タブ */
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.tab {
+  border: 1px solid var(--line);
+  background: var(--chip);
+  color: var(--fg-2);
+  border-radius: 999px;
+  padding: 5px 14px;
+  min-height: 30px;
+  font: 600 0.78rem 'JetBrains Mono', ui-monospace, monospace;
+  cursor: pointer;
+}
+.tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.panel[hidden] { display: none; }
+.panel > p:first-child { margin-top: 0; }
+
+footer#memo-backlink {
+  margin-top: 40px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  text-align: center;
+}
+footer#memo-backlink a {
+  display: inline-block;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg-2);
+  font: 600 12px/1.4 'JetBrains Mono', ui-monospace, monospace;
+  letter-spacing: .08em;
+  text-decoration: none;
+}
+footer#memo-backlink a:hover { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Tailwind CSS 使い方</h1>
+  <p class="subtitle">ユーティリティクラスを HTML に並べてスタイルを付ける CSS フレームワーク。設定は CSS に書く（v4.3 時点）</p>
+
+  <div class="card summary">
+    <strong>ざっくり言うと</strong>
+    <ul>
+      <li>Tailwind CSS は <code>flex</code>・<code>p-4</code> のような 1 つの役割のクラスを組み合わせて見た目を作る。</li>
+      <li>ソースを走査して使われたクラスだけを CSS に出力し、テーマは CSS の <code>@theme</code> で定義する。</li>
+      <li>v4 は設定が JS から CSS に移り、クラス名の変更も多いので v3 の記事は表で読み替える。</li>
+    </ul>
+  </div>
+
+  <h2 id="setup">導入</h2>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-panel="s-vite">Vite</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="s-postcss">PostCSS</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="s-cli">CLI</button>
+  </div>
+  <div class="panel card" id="s-vite">
+    <p>Vite なら専用プラグインがいちばん速い。</p>
+<pre><code>npm install tailwindcss @tailwindcss/vite</code></pre>
+<pre><code>// vite.config.ts
+import { defineConfig } from 'vite';
+import tailwindcss from '@tailwindcss/vite';
+
+export default defineConfig({
+  plugins: [tailwindcss()],
+});</code></pre>
+<pre><code>/* src/style.css */
+@import "tailwindcss";</code></pre>
+  </div>
+  <div class="panel card" id="s-postcss" hidden>
+    <p>Next.js など PostCSS を通すフレームワーク向け。v4 では <code>postcss-import</code>・<code>autoprefixer</code> は不要。</p>
+<pre><code>npm install tailwindcss @tailwindcss/postcss postcss</code></pre>
+<pre><code>// postcss.config.mjs
+export default {
+  plugins: {
+    "@tailwindcss/postcss": {},
+  },
+};</code></pre>
+  </div>
+  <div class="panel card" id="s-cli" hidden>
+    <p>バンドラーを使わないとき。v4 の CLI は <code>@tailwindcss/cli</code> パッケージ。</p>
+<pre><code>npm install tailwindcss @tailwindcss/cli
+npx @tailwindcss/cli -i ./src/input.css -o ./dist/output.css --watch</code></pre>
+    <p class="note">ほかに webpack 用の <code>@tailwindcss/webpack</code>（v4.2 で追加）と、Next.js の Turbopack 用の <code>@tailwindcss/turbopack</code>（v4.3.4 で追加）がある。</p>
+  </div>
+
+  <div class="card" style="margin-top:12px">
+    <div class="pipe" role="img" aria-label="ソースファイルを走査してクラス名を見つけ、使われたクラスの CSS だけを出力する流れ">
+      <div class="st"><b>ソースを走査</b><span>.gitignore 外のファイルからクラス名らしい文字列を拾う</span></div>
+      <div class="ar" aria-hidden="true"></div>
+      <div class="st"><b>@theme と照合</b><span>テーマ変数・<code>@utility</code>・<code>@custom-variant</code> から CSS を作る</span></div>
+      <div class="ar" aria-hidden="true"></div>
+      <div class="st"><b>CSS を出力</b><span>使われたクラスだけ。テーマ変数は <code>:root</code> の CSS 変数になる</span></div>
+    </div>
+  </div>
+  <p class="note">クラス名は文字列のまま書かれていないと拾われない。<code>`bg-${color}-500`</code> のような組み立ては検出できないので、完全なクラス名を出し分ける。</p>
+
+  <h2 id="anatomy">クラス名の読み方</h2>
+  <div class="card">
+    <div class="anatomy" role="img" aria-label="md:hover:bg-sky-500/50 を、ブレークポイント、状態、ユーティリティ、値、修飾子に分けた図">
+      <div class="part"><code>md:</code><span>ブレークポイント</span></div>
+      <div class="part"><code>hover:</code><span>状態</span></div>
+      <div class="part"><code>bg</code><span>ユーティリティ</span></div>
+      <div class="part"><code>-sky-500</code><span>値（テーマ）</span></div>
+      <div class="part"><code>/50</code><span>修飾子（不透明度）</span></div>
+    </div>
+<pre class="anatomy-out"><code>@media (width &gt;= 48rem) {
+  @media (hover: hover) {
+    .md\:hover\:bg-sky-500\/50:hover {
+      background-color: color-mix(in oklab, var(--color-sky-500) 50%, transparent);
+    }
+  }
+}</code></pre>
+    <p class="note">バリアント（<code>:</code> の前）はいくつでも重ねられ、左から順に適用される。</p>
+  </div>
+
+  <div class="table-wrap stack" style="margin-top:12px">
+    <table>
+      <thead><tr><th>書き方</th><th>例</th><th>意味</th></tr></thead>
+      <tbody>
+        <tr><td data-l="書き方">任意の値</td><td data-l="例"><code>bg-[#bada55]</code>・<code>top-[117px]</code></td><td data-l="意味">テーマにない値をその場で使う</td></tr>
+        <tr><td data-l="書き方">CSS 変数</td><td data-l="例"><code>w-(--sidebar)</code></td><td data-l="意味"><code>width: var(--sidebar)</code> の短縮。v3 の <code>w-[--sidebar]</code> から変わった</td></tr>
+        <tr><td data-l="書き方">任意のプロパティ</td><td data-l="例"><code>[mask-type:luminance]</code></td><td data-l="意味">ユーティリティがないプロパティを直接書く</td></tr>
+        <tr><td data-l="書き方">任意のバリアント</td><td data-l="例"><code>[&amp;&gt;svg]:size-4</code></td><td data-l="意味">セレクタを直接書く（<code>&amp;</code> が自分）</td></tr>
+        <tr><td data-l="書き方">important</td><td data-l="例"><code>bg-red-500!</code></td><td data-l="意味">末尾に <code>!</code>。先頭の <code>!bg-red-500</code> は非推奨</td></tr>
+        <tr><td data-l="書き方">負の値</td><td data-l="例"><code>-mt-4</code></td><td data-l="意味">先頭に <code>-</code></td></tr>
+        <tr><td data-l="書き方">プレフィックス</td><td data-l="例"><code>tw:flex</code></td><td data-l="意味"><code>@import "tailwindcss" prefix(tw);</code> のとき。バリアントのように先頭に付く</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="directives">CSS ディレクティブと関数</h2>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-panel="d-list">一覧</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="d-theme">@theme</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="d-utility">@utility・@custom-variant</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="d-source">@source</button>
+  </div>
+  <div class="panel" id="d-list">
+    <div class="table-wrap stack">
+      <table>
+        <thead><tr><th>ディレクティブ</th><th>用途</th></tr></thead>
+        <tbody>
+          <tr><td data-l="名前"><code>@import "tailwindcss"</code></td><td data-l="用途">Tailwind 本体（テーマ・preflight・ユーティリティ）を読み込む</td></tr>
+          <tr><td data-l="名前"><code>@theme { … }</code></td><td data-l="用途">デザイントークンを定義。対応するユーティリティも生える</td></tr>
+          <tr><td data-l="名前"><code>@theme inline { … }</code></td><td data-l="用途">値が別の変数を参照するとき、ユーティリティに変数ではなく値を埋め込む</td></tr>
+          <tr><td data-l="名前"><code>@source "…"</code></td><td data-l="用途">自動検出されないパス（node_modules 内の UI ライブラリなど）を走査対象に足す</td></tr>
+          <tr><td data-l="名前"><code>@utility name { … }</code></td><td data-l="用途">自作ユーティリティ。バリアントも使える（v3 の <code>@layer utilities</code> の代わり）</td></tr>
+          <tr><td data-l="名前"><code>@variant hover { … }</code></td><td data-l="用途">CSS の中でバリアントを適用。v4.3 から <code>@variant hover:focus</code>（重ね）・<code>@variant hover, focus</code>（どちらか）も可</td></tr>
+          <tr><td data-l="名前"><code>@custom-variant</code></td><td data-l="用途">自作バリアント（ダークモードの切り替え方を変えるときにも使う）</td></tr>
+          <tr><td data-l="名前"><code>@apply</code></td><td data-l="用途">既存のユーティリティを自分の CSS に展開</td></tr>
+          <tr><td data-l="名前"><code>@reference "…"</code></td><td data-l="用途">Vue・Svelte の <code>&lt;style&gt;</code> や CSS Modules で、CSS を重複出力せずにテーマだけ参照する</td></tr>
+          <tr><td data-l="名前"><code>@plugin "…"</code></td><td data-l="用途">JS のプラグインを読み込む（例: <code>@tailwindcss/typography</code>）</td></tr>
+          <tr><td data-l="名前"><code>@config "…"</code></td><td data-l="用途">v3 形式の <code>tailwind.config.js</code> を読み込む（移行用）</td></tr>
+          <tr><td data-l="名前"><code>--alpha(色 / 50%)</code></td><td data-l="用途">色の不透明度を変える関数（<code>color-mix()</code> になる）</td></tr>
+          <tr><td data-l="名前"><code>--spacing(4)</code></td><td data-l="用途">テーマの余白の倍数（既定は 0.25rem × 4）</td></tr>
+          <tr><td data-l="名前"><code>theme(…)</code></td><td data-l="用途">旧来の関数。v4 では CSS 変数（<code>var(--color-red-500)</code>）を使う</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="panel card" id="d-theme" hidden>
+<pre><code>@import "tailwindcss";
+
+@theme {
+  --color-brand: oklch(0.62 0.19 250);   /* → bg-brand, text-brand … */
+  --font-display: "Satoshi", sans-serif; /* → font-display */
+  --breakpoint-3xl: 120rem;               /* → 3xl:… */
+  --radius-card: 0.75rem;                 /* → rounded-card */
+}
+
+@theme {
+  --color-*: initial;  /* 既定の色をすべて消して自前の色だけにする */
+}</code></pre>
+    <div class="table-wrap stack">
+      <table>
+        <thead><tr><th>名前空間</th><th>生えるユーティリティ</th></tr></thead>
+        <tbody>
+          <tr><td data-l="名前空間"><code>--color-*</code></td><td data-l="ユーティリティ"><code>bg-*</code>・<code>text-*</code>・<code>border-*</code>・<code>fill-*</code> など色を取るもの</td></tr>
+          <tr><td data-l="名前空間"><code>--font-*</code></td><td data-l="ユーティリティ"><code>font-sans</code> などフォントファミリー</td></tr>
+          <tr><td data-l="名前空間"><code>--text-*</code></td><td data-l="ユーティリティ"><code>text-xl</code> など文字サイズ</td></tr>
+          <tr><td data-l="名前空間"><code>--font-weight-*</code></td><td data-l="ユーティリティ"><code>font-bold</code></td></tr>
+          <tr><td data-l="名前空間"><code>--tracking-*</code>・<code>--leading-*</code></td><td data-l="ユーティリティ"><code>tracking-wide</code>・<code>leading-tight</code></td></tr>
+          <tr><td data-l="名前空間"><code>--breakpoint-*</code></td><td data-l="ユーティリティ"><code>sm:</code>・<code>md:</code> などのバリアント</td></tr>
+          <tr><td data-l="名前空間"><code>--container-*</code></td><td data-l="ユーティリティ"><code>@sm:</code> などのコンテナクエリと <code>max-w-md</code></td></tr>
+          <tr><td data-l="名前空間"><code>--spacing</code></td><td data-l="ユーティリティ"><code>p-4</code>・<code>gap-2</code>・<code>w-8</code> などの基準値（既定 0.25rem）</td></tr>
+          <tr><td data-l="名前空間"><code>--radius-*</code></td><td data-l="ユーティリティ"><code>rounded-lg</code></td></tr>
+          <tr><td data-l="名前空間"><code>--shadow-*</code></td><td data-l="ユーティリティ"><code>shadow-md</code>（<code>--inset-shadow-*</code>・<code>--drop-shadow-*</code>・<code>--text-shadow-*</code> も同様）</td></tr>
+          <tr><td data-l="名前空間"><code>--ease-*</code>・<code>--animate-*</code></td><td data-l="ユーティリティ"><code>ease-out</code>・<code>animate-spin</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="panel card" id="d-utility" hidden>
+<pre><code>/* 固定のユーティリティ */
+@utility content-auto {
+  content-visibility: auto;
+}
+
+/* 値を取るユーティリティ: my-tab-2, my-tab-[7] など */
+@utility my-tab-* {
+  tab-size: --value(integer, [integer]);
+}
+
+/* ダークモードを .dark クラスで切り替える */
+@custom-variant dark (&amp;:where(.dark, .dark *));
+
+/* 属性で切り替える自作バリアント → theme-midnight:bg-black */
+@custom-variant theme-midnight (&amp;:where([data-theme="midnight"] *));
+
+/* CSS の中でバリアントを使う */
+.my-card {
+  @variant dark { background: black; }
+  margin: --spacing(4);
+  color: --alpha(var(--color-brand) / 50%);
+}</code></pre>
+    <p class="note">ダークモードの既定は <code>prefers-color-scheme</code>。クラスで切り替えたいときだけ <code>@custom-variant dark</code> を書く。</p>
+  </div>
+  <div class="panel card" id="d-source" hidden>
+<pre><code>@import "tailwindcss";
+
+/* 自動検出の外にあるファイルを足す */
+@source "../node_modules/@my-company/ui-lib";
+
+/* 走査から外す（v4.1+） */
+@source not "../src/legacy";
+
+/* ソースに書かれていなくても必ず出力する（safelist の代わり、v4.1+） */
+@source inline("underline {hover:,}bg-red-{50,{100..900..100},950}");
+
+/* 自動検出を止めて、明示したパスだけにする */
+@import "tailwindcss" source(none);
+@source "../src";</code></pre>
+    <p class="note"><code>.gitignore</code> にあるファイル・バイナリ・CSS ファイルは自動検出から外れる。</p>
+  </div>
+
+  <h2 id="variants">よく使うバリアント</h2>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-panel="v-state">状態</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="v-rel">親・兄弟・子</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="v-media">画面・環境</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="v-attr">属性</button>
+  </div>
+  <div class="panel" id="v-state">
+    <div class="table-wrap stack">
+      <table>
+        <thead><tr><th>バリアント</th><th>対応する CSS・メモ</th></tr></thead>
+        <tbody>
+          <tr><td data-l="バリアント"><code>hover:</code></td><td data-l="CSS"><code>:hover</code>。v4 では <code>@media (hover: hover)</code> の中だけで効く（タップで残らない）</td></tr>
+          <tr><td data-l="バリアント"><code>focus:</code>・<code>focus-visible:</code>・<code>focus-within:</code></td><td data-l="CSS">キーボード操作の枠だけ出すなら <code>focus-visible:</code></td></tr>
+          <tr><td data-l="バリアント"><code>active:</code>・<code>disabled:</code>・<code>checked:</code></td><td data-l="CSS">対応する疑似クラス</td></tr>
+          <tr><td data-l="バリアント"><code>invalid:</code>・<code>user-invalid:</code></td><td data-l="CSS"><code>user-invalid:</code>（v4.1+）は操作したあとだけ効く</td></tr>
+          <tr><td data-l="バリアント"><code>first:</code>・<code>last:</code>・<code>odd:</code>・<code>even:</code></td><td data-l="CSS"><code>:first-child</code> など</td></tr>
+          <tr><td data-l="バリアント"><code>open:</code>・<code>details-content:</code></td><td data-l="CSS"><code>&lt;details&gt;</code>・ダイアログが開いているとき／<code>::details-content</code>（v4.1+）</td></tr>
+          <tr><td data-l="バリアント"><code>starting:</code></td><td data-l="CSS"><code>@starting-style</code>。表示されるときの初期値（入場アニメーション）</td></tr>
+          <tr><td data-l="バリアント"><code>not-*:</code></td><td data-l="CSS"><code>not-first:mt-2</code> → <code>:not(:first-child)</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="panel" id="v-rel" hidden>
+    <div class="table-wrap stack">
+      <table>
+        <thead><tr><th>バリアント</th><th>使い方</th></tr></thead>
+        <tbody>
+          <tr><td data-l="バリアント"><code>group-*:</code></td><td data-l="使い方">親に <code>group</code>、子に <code>group-hover:underline</code>。名前付きは <code>group/item</code> と <code>group-hover/item:</code></td></tr>
+          <tr><td data-l="バリアント"><code>peer-*:</code></td><td data-l="使い方">前の兄弟に <code>peer</code>、後ろの要素に <code>peer-invalid:visible</code></td></tr>
+          <tr><td data-l="バリアント"><code>has-*:</code></td><td data-l="使い方"><code>has-checked:bg-sky-50</code> → <code>:has(:checked)</code></td></tr>
+          <tr><td data-l="バリアント"><code>in-*:</code></td><td data-l="使い方"><code>in-focus:opacity-100</code>。<code>group</code> を付けずに祖先の状態で切り替え</td></tr>
+          <tr><td data-l="バリアント"><code>*:</code></td><td data-l="使い方">直下の子すべて。<code>*:p-2</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="panel" id="v-media" hidden>
+    <div class="table-wrap stack">
+      <table>
+        <thead><tr><th>バリアント</th><th>メモ</th></tr></thead>
+        <tbody>
+          <tr><td data-l="バリアント"><code>sm:</code> <code>md:</code> <code>lg:</code> <code>xl:</code> <code>2xl:</code></td><td data-l="メモ">min-width で 40rem・48rem・64rem・80rem・96rem から上。モバイルファーストで書く</td></tr>
+          <tr><td data-l="バリアント"><code>max-md:</code>・<code>md:max-xl:</code></td><td data-l="メモ">その幅未満／範囲指定</td></tr>
+          <tr><td data-l="バリアント"><code>@container</code> と <code>@md:</code></td><td data-l="メモ">親に <code>@container</code>、子に <code>@md:flex</code>。名前付きは <code>@container/main</code> と <code>@md/main:</code>。高さも使うなら <code>@container-size</code>（v4.3+）</td></tr>
+          <tr><td data-l="バリアント"><code>dark:</code></td><td data-l="メモ">既定は <code>prefers-color-scheme: dark</code></td></tr>
+          <tr><td data-l="バリアント"><code>motion-safe:</code>・<code>motion-reduce:</code></td><td data-l="メモ"><code>prefers-reduced-motion</code></td></tr>
+          <tr><td data-l="バリアント"><code>pointer-coarse:</code>・<code>pointer-fine:</code></td><td data-l="メモ">タッチ主体か（v4.1+）</td></tr>
+          <tr><td data-l="バリアント"><code>print:</code>・<code>forced-colors:</code>・<code>noscript:</code></td><td data-l="メモ">印刷時・強制カラー・JS 無効時（<code>noscript:</code> は v4.1+）</td></tr>
+          <tr><td data-l="バリアント"><code>supports-[display:grid]:</code></td><td data-l="メモ"><code>@supports</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="panel" id="v-attr" hidden>
+    <div class="table-wrap stack">
+      <table>
+        <thead><tr><th>バリアント</th><th>対応するセレクタ</th></tr></thead>
+        <tbody>
+          <tr><td data-l="バリアント"><code>aria-expanded:</code></td><td data-l="セレクタ"><code>[aria-expanded="true"]</code>（真偽値の ARIA 属性）</td></tr>
+          <tr><td data-l="バリアント"><code>aria-[sort=ascending]:</code></td><td data-l="セレクタ">値を指定</td></tr>
+          <tr><td data-l="バリアント"><code>data-active:</code></td><td data-l="セレクタ"><code>[data-active]</code>（属性があれば）</td></tr>
+          <tr><td data-l="バリアント"><code>data-[state=open]:</code></td><td data-l="セレクタ"><code>[data-state="open"]</code></td></tr>
+          <tr><td data-l="バリアント"><code>inert:</code>・<code>rtl:</code>・<code>ltr:</code></td><td data-l="セレクタ"><code>inert</code> 属性・文字方向</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">React Aria Components・shadcn/ui のような <code>data-*</code> で状態を出すライブラリとは、このバリアントでつなぐ。</p>
+  </div>
+
+  <h2 id="recent">v4.1〜v4.3 で増えた主なもの</h2>
+  <div class="table-wrap stack">
+    <table>
+      <thead><tr><th>版</th><th>追加</th></tr></thead>
+      <tbody>
+        <tr><td data-l="版">v4.1</td><td data-l="追加"><code>text-shadow-*</code>・<code>mask-*</code>・<code>wrap-break-word</code>・<code>@source not</code>・<code>@source inline()</code>・<code>user-valid:</code>・<code>pointer-*:</code>・<code>noscript:</code>・<code>details-content:</code></td></tr>
+        <tr><td data-l="版">v4.2</td><td data-l="追加">色 mauve・olive・mist・taupe、論理プロパティ（<code>pbs-*</code>・<code>mbs-*</code>・<code>inline-*</code>・<code>block-*</code>・<code>inset-s-*</code> など）、<code>font-features-*</code>、<code>@tailwindcss/webpack</code>。<code>start-*</code>・<code>end-*</code> は非推奨（<code>inset-s-*</code>・<code>inset-e-*</code> へ）</td></tr>
+        <tr><td data-l="版">v4.3</td><td data-l="追加"><code>@container-size</code>・<code>scrollbar-{auto,thin,none}</code>・<code>scrollbar-thumb-*</code>・<code>scrollbar-track-*</code>・<code>scrollbar-gutter-*</code>・<code>zoom-*</code>・<code>tab-*</code>、<code>@variant</code> の重ね・複数指定、<code>@tailwindcss/turbopack</code>（v4.3.4）</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="v3">v3 → v4 の読み替え</h2>
+  <p>移行は <code>npx @tailwindcss/upgrade</code>（Node.js 20 以上）でほぼ自動化できる。v4 の対象ブラウザは Safari 16.4・Chrome 111・Firefox 128 以降。</p>
+  <div class="table-wrap stack">
+    <table>
+      <thead><tr><th>v3</th><th>v4</th></tr></thead>
+      <tbody>
+        <tr><td data-l="v3"><code>@tailwind base;</code> ほか 3 行</td><td data-l="v4"><code>@import "tailwindcss";</code></td></tr>
+        <tr><td data-l="v3"><code>tailwind.config.js</code> の <code>theme.extend</code></td><td data-l="v4">CSS の <code>@theme</code>（JS 設定は <code>@config</code> で読める）</td></tr>
+        <tr><td data-l="v3"><code>content: [...]</code></td><td data-l="v4">自動検出。足すときは <code>@source</code></td></tr>
+        <tr><td data-l="v3"><code>safelist</code></td><td data-l="v4"><code>@source inline()</code></td></tr>
+        <tr><td data-l="v3"><code>@layer utilities { .x {} }</code></td><td data-l="v4"><code>@utility x {}</code></td></tr>
+        <tr><td data-l="v3"><code>shadow-sm</code> / <code>shadow</code></td><td data-l="v4"><code>shadow-xs</code> / <code>shadow-sm</code>（<code>rounded</code>・<code>blur</code>・<code>drop-shadow</code> も 1 段ずつ下がった）</td></tr>
+        <tr><td data-l="v3"><code>outline-none</code></td><td data-l="v4"><code>outline-hidden</code>（v4 の <code>outline-none</code> は本当に <code>outline-style: none</code>）</td></tr>
+        <tr><td data-l="v3"><code>ring</code>（3px・青）</td><td data-l="v4"><code>ring-3</code>。<code>ring</code> は 1px・<code>currentColor</code></td></tr>
+        <tr><td data-l="v3"><code>border</code> の色が gray-200</td><td data-l="v4"><code>currentColor</code>。色を明示する</td></tr>
+        <tr><td data-l="v3"><code>bg-opacity-50</code></td><td data-l="v4"><code>bg-black/50</code></td></tr>
+        <tr><td data-l="v3"><code>flex-shrink-0</code>・<code>flex-grow</code></td><td data-l="v4"><code>shrink-0</code>・<code>grow</code></td></tr>
+        <tr><td data-l="v3"><code>bg-gradient-to-r</code></td><td data-l="v4"><code>bg-linear-to-r</code></td></tr>
+        <tr><td data-l="v3"><code>!font-bold</code></td><td data-l="v4"><code>font-bold!</code></td></tr>
+        <tr><td data-l="v3"><code>bg-[--brand]</code></td><td data-l="v4"><code>bg-(--brand)</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="myths">よくある誤解</h2>
+  <details class="myth"><summary>v4 でも tailwind.config.js に設定を書くのが基本</summary><p>v4 の基本は CSS ファーストで、テーマは <code>@theme</code>、自作ユーティリティは <code>@utility</code> に書く。JS の設定ファイルは <code>@config</code> で読み込めるが、<code>corePlugins</code>・<code>safelist</code>・<code>separator</code> は使えない。</p></details>
+  <details class="myth"><summary>テンプレートリテラルでクラス名を組み立てても出力される</summary><p>Tailwind はソースをプログラムとして実行せず、文字列として走査する。<code>`text-${size}`</code> は検出できないので、<code>{ sm: 'text-sm', lg: 'text-lg' }</code> のように完全なクラス名を書いて選ぶ。</p></details>
+  <details class="myth"><summary>@apply でコンポーネントのクラスを量産するのが推奨の書き方</summary><p>公式は、繰り返しは React などのコンポーネントやループで解消することを勧めている。<code>@apply</code> はサードパーティの HTML を整えるときなど、小さく使う。</p></details>
+  <details class="myth"><summary>hover: はスマホでタップしたときにも効く</summary><p>v4 の <code>hover:</code> は <code>@media (hover: hover)</code> の中に出力されるので、ホバーできない端末では効かない。タップで出したい表示は <code>active:</code> や JS で扱う。</p></details>
+
+  <h2 id="related">関連メモ</h2>
+  <ul class="related">
+    <li><a href="shadcn-ui.html">shadcn/ui 使い方</a> — Tailwind v4 のテーマ変数の上に作られたコンポーネント集</li>
+    <li><a href="react-aria-components.html">React Aria Components 使い方</a> — <code>data-*</code> の状態を Tailwind のバリアントで装飾する</li>
+    <li><a href="vanilla-extract.html">vanilla-extract 使い方</a> — クラスを並べずに TypeScript で CSS を書く別の選択肢</li>
+  </ul>
+
+  <h2 id="sources">参考</h2>
+  <ul class="sources">
+    <li><a href="https://tailwindcss.com/docs/installation/using-vite">Installation（Vite・PostCSS・CLI）</a></li>
+    <li><a href="https://tailwindcss.com/docs/functions-and-directives">Functions and directives</a>・<a href="https://tailwindcss.com/docs/theme">Theme variables</a>・<a href="https://tailwindcss.com/docs/detecting-classes-in-source-files">Detecting classes in source files</a></li>
+    <li><a href="https://tailwindcss.com/docs/hover-focus-and-other-states">Hover, focus, and other states</a>・<a href="https://tailwindcss.com/docs/responsive-design">Responsive design</a></li>
+    <li><a href="https://tailwindcss.com/docs/upgrade-guide">Upgrade guide（v3 → v4）</a>・<a href="https://github.com/tailwindlabs/tailwindcss/blob/main/CHANGELOG.md">CHANGELOG（GitHub）</a></li>
+  </ul>
+  <p class="note">確認日: 2026-11-29（tailwindcss 4.3.5）</p>
+
+  <footer id="memo-backlink"><a href="index.html">&larr; 一覧に戻る</a></footer>
+</div>
+
+<script>
+document.querySelectorAll('.tabs').forEach(group => {
+  group.addEventListener('click', e => {
+    const tab = e.target.closest('.tab');
+    if (!tab) return;
+    group.querySelectorAll('.tab').forEach(t => {
+      const on = t === tab;
+      t.setAttribute('aria-selected', String(on));
+      document.getElementById(t.dataset.panel).hidden = !on;
+    });
+  });
+});
+</script>
+
+</body>
+</html>

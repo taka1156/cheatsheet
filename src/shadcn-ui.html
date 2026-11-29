@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>shadcn/ui 使い方</title>
+<meta name="description" content="shadcn/ui の CLI（init・add・apply・preset など）、ベース（Base UI・Radix・React Aria）の選び方、components.json とテーマ変数を早見表に。">
+<meta name="memo:tags" content="フロントエンド">
+<meta name="memo:date" content="2026-11-29">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap">
+<style>
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --fg: #1c2230;
+  --fg-2: #5a6376;
+  --line: #dde1e8;
+  --accent: #0077b6; /* 実際の色は memo.config.json の branding で決まり、memo:head が上書きする */
+  --chip: #eceff4;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0a0e14;
+    --surface: #111823;
+    --fg: #cdd9e5;
+    --fg-2: #7d8b9d;
+    --line: #1e2d3d;
+    --accent: #00d4ff;
+    --chip: #18222f;
+  }
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: 'Noto Sans JP', system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.7;
+  padding: 40px 16px 72px;
+}
+.wrap { max-width: 880px; margin: 0 auto; }
+h1 {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: clamp(1.2rem, 4vw, 1.6rem);
+  color: var(--accent);
+  letter-spacing: 0.06em;
+}
+.subtitle { color: var(--fg-2); font-size: 0.85rem; margin: 4px 0 28px; }
+h2 {
+  font-size: 1.1rem;
+  margin: 36px 0 12px;
+  padding-left: 10px;
+  border-left: 3px solid var(--accent);
+}
+h3 { font-size: 0.95rem; margin: 18px 0 6px; }
+p { margin: 8px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 1.4em; margin: 8px 0; }
+li { margin: 2px 0; }
+code {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: max(0.85em, 0.68rem);
+  background: var(--chip);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+pre {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.8rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  overflow-x: auto;
+  margin: 8px 0;
+}
+pre code { background: none; padding: 0; font-size: inherit; }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px 18px;
+}
+
+/* 表 */
+table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+th { background: var(--chip); font-weight: 600; white-space: nowrap; }
+td:first-child { white-space: nowrap; }
+td code, th code { word-break: break-word; }
+@media (max-width: 600px) {
+  .stack table, .stack tbody { display: block; }
+  .stack thead { display: none; }
+  .stack tr { display: block; border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; padding: 8px 12px; background: var(--surface); }
+  .stack td { display: block; border: none; padding: 1px 0; white-space: normal; }
+  .stack td[data-l]::before { content: attr(data-l) '：'; color: var(--fg-2); font-size: 0.78rem; white-space: nowrap; }
+  .stack td:first-child code { font-weight: 700; }
+}
+
+/* 流れ */
+.pipe { display: flex; align-items: stretch; gap: 8px; }
+.pipe .st {
+  flex: 1; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--surface);
+  font-size: 0.8rem; min-width: 0;
+}
+.pipe .st b { display: block; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 0.82rem; }
+.pipe .st span { color: var(--fg-2); }
+.pipe .ar { align-self: center; color: var(--fg-2); font-family: 'JetBrains Mono', ui-monospace, monospace; }
+.pipe .ar::before { content: '→'; }
+@media (max-width: 600px) {
+  .pipe { flex-direction: column; }
+  .pipe .ar { align-self: center; }
+  .pipe .ar::before { content: '↓'; }
+}
+
+/* タブ */
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.tab {
+  border: 1px solid var(--line);
+  background: var(--chip);
+  color: var(--fg-2);
+  border-radius: 999px;
+  padding: 5px 14px;
+  min-height: 30px;
+  font: 600 0.78rem 'JetBrains Mono', ui-monospace, monospace;
+  cursor: pointer;
+}
+.tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.panel[hidden] { display: none; }
+.panel > p:first-child { margin-top: 0; }
+
+footer#memo-backlink {
+  margin-top: 40px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  text-align: center;
+}
+footer#memo-backlink a {
+  display: inline-block;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg-2);
+  font: 600 12px/1.4 'JetBrains Mono', ui-monospace, monospace;
+  letter-spacing: .08em;
+  text-decoration: none;
+}
+footer#memo-backlink a:hover { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>shadcn/ui 使い方</h1>
+  <p class="subtitle">コンポーネントのソースを CLI で自分のリポジトリにコピーして使う UI 集。Tailwind CSS v4 と、Base UI・Radix・React Aria のどれかの上に作られている（shadcn CLI 4.23 時点）</p>
+
+  <div class="card summary">
+    <strong>ざっくり言うと</strong>
+    <ul>
+      <li>shadcn/ui は npm で入れるライブラリではなく、<code>npx shadcn add</code> でコンポーネントのコードを手元に置く仕組み。</li>
+      <li>置いたコードは自分のものなので自由に直せるが、上流の更新は <code>add --diff</code> で見比べて取り込む。</li>
+      <li>新規プロジェクトの既定のベースは Base UI（2026 年 7 月から）。Radix・React Aria も <code>--base</code> で選べる。</li>
+    </ul>
+  </div>
+
+  <h2 id="flow">仕組み</h2>
+  <div class="card">
+    <div class="pipe" role="img" aria-label="レジストリから CLI がコンポーネントの JSON を取得し、自分のリポジトリの components/ui にソースファイルとして書き込み、依存パッケージと CSS 変数も入れる流れ">
+      <div class="st"><b>レジストリ</b><span>ui.shadcn.com や <code>@acme</code> などが配る JSON（ファイル・依存・CSS 変数）</span></div>
+      <div class="ar" aria-hidden="true"></div>
+      <div class="st"><b>npx shadcn add</b><span><code>components.json</code> を読んで、ベース・スタイル・置き場所を決める</span></div>
+      <div class="ar" aria-hidden="true"></div>
+      <div class="st"><b>components/ui/*.tsx</b><span>ソースとして書き込み、依存パッケージを入れ、CSS 変数を足す。以後は自分で直す</span></div>
+    </div>
+  </div>
+
+  <h2 id="setup">導入</h2>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-panel="s-new">新規</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="s-exist">既存のプロジェクト</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="s-use">使う</button>
+  </div>
+  <div class="panel card" id="s-new">
+<pre><code># テンプレートを選んで作る（next・vite・start・react-router・astro・laravel）
+npx shadcn@latest init -t vite
+
+# ベースを指定（base = Base UI・radix・aria = React Aria）
+npx shadcn@latest init -t next --base radix
+
+# ui.shadcn.com/create で作ったプリセット（色・フォント・角丸・アイコン）で作る
+npx shadcn@latest init --preset a1Dg5eFl --template vite
+
+# モノレポ（apps/web と packages/ui）
+npx shadcn@latest init -t next --monorepo</code></pre>
+    <p class="note"><code>-d</code>（<code>--defaults</code>）は <code>--template=next --preset=base-nova</code> と同じ。CI で <code>init</code> を対話なしに流していて Radix を前提にしているなら、<code>-b radix</code> を明示する。</p>
+  </div>
+  <div class="panel card" id="s-exist" hidden>
+    <p>Tailwind CSS v4 と TypeScript のパスエイリアス（<code>@/*</code>）が設定済みのプロジェクトで実行する。<code>components.json</code>・<code>lib/utils.ts</code>・グローバル CSS のテーマ変数が作られる。</p>
+<pre><code>npx shadcn@latest init</code></pre>
+<pre><code>/* 生成されるグローバル CSS の先頭 */
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";   /* data-open: などの共通バリアント */
+
+@custom-variant dark (&amp;:is(.dark *));</code></pre>
+    <p class="note"><code>shadcn/tailwind.css</code> に頼りたくなければ <code>npx shadcn eject</code> で中身をグローバル CSS に展開し、<code>shadcn</code> への依存を外せる。</p>
+  </div>
+  <div class="panel card" id="s-use" hidden>
+<pre><code>npx shadcn@latest add button card dialog</code></pre>
+<pre><code>import { Button } from "@/components/ui/button"
+import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
+
+&lt;Card&gt;
+  &lt;CardHeader&gt;&lt;CardTitle&gt;概要&lt;/CardTitle&gt;&lt;/CardHeader&gt;
+  &lt;CardContent&gt;
+    &lt;Button variant="outline" size="sm"&gt;保存&lt;/Button&gt;
+  &lt;/CardContent&gt;
+&lt;/Card&gt;</code></pre>
+    <p class="note">Button の <code>variant</code> は default・outline・secondary・ghost・destructive・link、<code>size</code> は default・xs・sm・lg・icon・icon-xs・icon-sm・icon-lg。</p>
+  </div>
+
+  <h2 id="base">ベース（下で動くヘッドレス UI）の選び方</h2>
+  <div class="table-wrap stack">
+    <table>
+      <thead><tr><th><code>--base</code></th><th>ライブラリ</th><th>特徴</th></tr></thead>
+      <tbody>
+        <tr><td data-l="--base"><code>base</code></td><td data-l="ライブラリ">Base UI（<code>@base-ui/react</code>）</td><td data-l="特徴">2026-07 から既定。要素の差し替えは <code>render</code> prop</td></tr>
+        <tr><td data-l="--base"><code>radix</code></td><td data-l="ライブラリ">Radix（統合パッケージ <code>radix-ui</code>）</td><td data-l="特徴">引き続きサポート。要素の差し替えは <code>asChild</code></td></tr>
+        <tr><td data-l="--base"><code>aria</code></td><td data-l="ライブラリ">React Aria Components</td><td data-l="特徴">2026-07 に追加。国際化・日付系に強い。Menubar・Navigation Menu はまだない</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">既存のプロジェクトはベースが変わらない。Radix から Base UI に移るときは、<code>npx skills add shadcn/ui</code> を入れたコーディングエージェントに「migrate accordion to base-ui」のように 1 つずつ頼む方式が公式の案内（codemod ではない）。スタイルは Vega・Nova・Maia・Lyra・Mira・Luma・Rhea・Sera の 8 種類で、<code>components.json</code> では <code>base-nova</code> のようにベースと組で書かれる。</p>
+
+  <h2 id="cli">CLI 早見表</h2>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-panel="c-add">追加・更新</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="c-proj">プロジェクト</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="c-preset">プリセット</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="c-reg">レジストリ・AI</button>
+  </div>
+  <div class="panel" id="c-add">
+    <div class="table-wrap stack">
+      <table>
+        <thead><tr><th>コマンド</th><th>やること</th></tr></thead>
+        <tbody>
+          <tr><td data-l="コマンド"><code>add button</code></td><td data-l="やること">コンポーネントを追加（依存のコンポーネント・パッケージも入る）</td></tr>
+          <tr><td data-l="コマンド"><code>add -a</code></td><td data-l="やること">全部入れる</td></tr>
+          <tr><td data-l="コマンド"><code>add button --dry-run</code></td><td data-l="やること">何が書き込まれるかだけ表示</td></tr>
+          <tr><td data-l="コマンド"><code>add button --diff</code></td><td data-l="やること">手元のファイルと上流の差分を表示（更新の確認）。旧 <code>diff</code> コマンドは非推奨</td></tr>
+          <tr><td data-l="コマンド"><code>add button --view</code></td><td data-l="やること">入るファイルの中身を表示</td></tr>
+          <tr><td data-l="コマンド"><code>add button -o</code></td><td data-l="やること">既存のファイルを上書き</td></tr>
+          <tr><td data-l="コマンド"><code>add button -p src/ui</code></td><td data-l="やること">置き場所を指定</td></tr>
+          <tr><td data-l="コマンド"><code>add card -c apps/web</code></td><td data-l="やること">モノレポで対象のワークスペースを指定</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="panel" id="c-proj" hidden>
+    <div class="table-wrap stack">
+      <table>
+        <thead><tr><th>コマンド</th><th>やること</th></tr></thead>
+        <tbody>
+          <tr><td data-l="コマンド"><code>init</code>（別名 <code>create</code>）</td><td data-l="やること">プロジェクトの作成・設定（<code>-t</code>・<code>-b</code>・<code>-p</code>・<code>--monorepo</code>・<code>--rtl</code>・<code>--pointer</code>）</td></tr>
+          <tr><td data-l="コマンド"><code>apply --preset CODE</code></td><td data-l="やること">既存のプロジェクトにプリセットを当て直し、コンポーネントを入れ直す。<code>--only theme,font</code> で一部だけ</td></tr>
+          <tr><td data-l="コマンド"><code>info</code></td><td data-l="やること">フレームワーク・ベース・入っているコンポーネント・ドキュメントの場所を表示（<code>--json</code>）</td></tr>
+          <tr><td data-l="コマンド"><code>docs combobox</code></td><td data-l="やること">そのコンポーネントのドキュメント・例・API の URL を表示</td></tr>
+          <tr><td data-l="コマンド"><code>migrate cn</code></td><td data-l="やること"><code>clsx</code>・<code>tailwind-merge</code> を <code>cn</code> パッケージに置き換える</td></tr>
+          <tr><td data-l="コマンド"><code>migrate icons</code>・<code>base-color</code>・<code>rtl</code>・<code>radix</code></td><td data-l="やること">アイコンライブラリ・ベース色の変更、RTL 対応、<code>radix-ui</code> 統合パッケージへの移行（<code>-l</code> で一覧）</td></tr>
+          <tr><td data-l="コマンド"><code>eject</code></td><td data-l="やること"><code>shadcn/tailwind.css</code> を CSS に展開し、<code>shadcn</code> への依存を外す</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="panel" id="c-preset" hidden>
+    <p>プリセットは、スタイル・ベース色・テーマ・アイコン・フォント・角丸などを 1 つの短いコードにまとめたもの。<a href="https://ui.shadcn.com/create">shadcn/create</a> で作る。</p>
+    <div class="table-wrap stack">
+      <table>
+        <thead><tr><th>コマンド</th><th>やること</th></tr></thead>
+        <tbody>
+          <tr><td data-l="コマンド"><code>preset decode CODE</code></td><td data-l="やること">コードの中身（style・baseColor・font など）を表示</td></tr>
+          <tr><td data-l="コマンド"><code>preset resolve</code></td><td data-l="やること">今のプロジェクトの設定に対応するコードを表示</td></tr>
+          <tr><td data-l="コマンド"><code>preset url CODE</code>・<code>preset open CODE</code></td><td data-l="やること">shadcn/create の URL を表示／ブラウザで開く</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="panel" id="c-reg" hidden>
+    <div class="table-wrap stack">
+      <table>
+        <thead><tr><th>コマンド</th><th>やること</th></tr></thead>
+        <tbody>
+          <tr><td data-l="コマンド"><code>add @acme/header</code></td><td data-l="やること"><code>components.json</code> の <code>registries</code> に登録した名前空間から入れる</td></tr>
+          <tr><td data-l="コマンド"><code>search @acme -q hero</code>（別名 <code>list</code>）</td><td data-l="やること">レジストリの中を検索（<code>-t ui,block</code> で種類を絞る）</td></tr>
+          <tr><td data-l="コマンド"><code>view @acme/header</code></td><td data-l="やること">レジストリの項目を表示</td></tr>
+          <tr><td data-l="コマンド"><code>registry add</code>・<code>registry validate</code></td><td data-l="やること">レジストリをプロジェクトに登録／自作レジストリの検査</td></tr>
+          <tr><td data-l="コマンド"><code>build</code></td><td data-l="やること"><code>registry.json</code> から配布用の JSON を作る（既定の出力先 <code>public/r</code>）</td></tr>
+          <tr><td data-l="コマンド"><code>mcp init --client claude</code></td><td data-l="やること">MCP サーバーをエディタやエージェントに設定（cursor・vscode・codex なども可）</td></tr>
+          <tr><td data-l="コマンド"><code>npx skills add shadcn/ui</code></td><td data-l="やること">コーディングエージェント用のスキルを入れる</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">GitHub のリポジトリもレジストリとして使える。非公開リポジトリは GitHub CLI の認証か、CI では <code>GH_TOKEN</code>・<code>GITHUB_TOKEN</code> を使う。</p>
+  </div>
+
+  <h2 id="config">components.json</h2>
+<pre><code>{
+  "$schema": "https://ui.shadcn.com/schema.json",
+  "style": "base-nova",
+  "rsc": true,
+  "tsx": true,
+  "tailwind": {
+    "config": "",
+    "css": "app/globals.css",
+    "baseColor": "neutral",
+    "cssVariables": true,
+    "prefix": ""
+  },
+  "aliases": {
+    "components": "@/components",
+    "ui": "@/components/ui",
+    "lib": "@/lib",
+    "hooks": "@/hooks",
+    "utils": "@/lib/utils"
+  },
+  "registries": {
+    "@acme": "https://registry.acme.com/{name}.json"
+  }
+}</code></pre>
+  <div class="table-wrap stack">
+    <table>
+      <thead><tr><th>キー</th><th>メモ</th></tr></thead>
+      <tbody>
+        <tr><td data-l="キー"><code>style</code></td><td data-l="メモ">初期化後は変えられない（変えるならプリセットの <code>apply</code>）</td></tr>
+        <tr><td data-l="キー"><code>tailwind.config</code></td><td data-l="メモ">Tailwind v4 では空にする</td></tr>
+        <tr><td data-l="キー"><code>tailwind.baseColor</code></td><td data-l="メモ">neutral・stone・zinc・mauve・olive・mist・taupe。初期化後は変えられない（<code>migrate base-color</code> を使う）</td></tr>
+        <tr><td data-l="キー"><code>tailwind.cssVariables</code></td><td data-l="メモ"><code>true</code>（既定・推奨）で <code>bg-primary</code> などの意味のある名前。初期化後は変えられない</td></tr>
+        <tr><td data-l="キー"><code>rsc</code></td><td data-l="メモ"><code>true</code> なら必要なファイルに <code>"use client"</code> を付ける</td></tr>
+        <tr><td data-l="キー"><code>aliases</code></td><td data-l="メモ">置き場所と import の書き換え先。<code>tsconfig</code> の <code>paths</code> か <code>package.json</code> の <code>imports</code>（<code>#components</code> など）に対応させる</td></tr>
+        <tr><td data-l="キー"><code>registries</code></td><td data-l="メモ"><code>{name}</code> が項目名に置き換わる。<code>headers</code> に <code>${TOKEN}</code> と書くと環境変数が展開される</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note"><code>components.json</code> は CLI を使うときだけ必要（コードを手でコピーするなら不要）。</p>
+
+  <h2 id="theme">テーマ変数</h2>
+  <p>色は「面の色」と、その上の文字の色（<code>-foreground</code>）の組で決まる。<code>:root</code> と <code>.dark</code> に値を書き、<code>@theme inline</code> で Tailwind のユーティリティにつなぐ。</p>
+  <div class="table-wrap stack">
+    <table>
+      <thead><tr><th>変数</th><th>使われる所</th></tr></thead>
+      <tbody>
+        <tr><td data-l="変数"><code>background</code> / <code>foreground</code></td><td data-l="使われる所">ページの背景と本文</td></tr>
+        <tr><td data-l="変数"><code>card</code>・<code>popover</code>（＋ <code>-foreground</code>）</td><td data-l="使われる所">Card／Popover・DropdownMenu などの浮いた面</td></tr>
+        <tr><td data-l="変数"><code>primary</code>・<code>secondary</code></td><td data-l="使われる所">既定の Button・選択状態／控えめなボタン</td></tr>
+        <tr><td data-l="変数"><code>muted</code>・<code>accent</code></td><td data-l="使われる所">補足文字・プレースホルダー／hover・メニューのハイライト</td></tr>
+        <tr><td data-l="変数"><code>destructive</code></td><td data-l="使われる所">削除ボタン・エラー</td></tr>
+        <tr><td data-l="変数"><code>border</code>・<code>input</code>・<code>ring</code></td><td data-l="使われる所">罫線／フォームの枠／フォーカスの輪</td></tr>
+        <tr><td data-l="変数"><code>chart-1</code>〜<code>chart-5</code>・<code>sidebar-*</code></td><td data-l="使われる所">グラフの色／Sidebar 専用</td></tr>
+        <tr><td data-l="変数"><code>radius</code></td><td data-l="使われる所">角丸の基準。<code>radius-sm</code>〜<code>radius-4xl</code> はここからの倍率</td></tr>
+      </tbody>
+    </table>
+  </div>
+<pre><code>/* 色を足す: :root と .dark に値、@theme inline でユーティリティに */
+:root  { --warning: oklch(0.84 0.16 84); --warning-foreground: oklch(0.28 0.07 46); }
+.dark  { --warning: oklch(0.41 0.11 46); --warning-foreground: oklch(0.99 0.02 95); }
+
+@theme inline {
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+}
+/* → bg-warning text-warning-foreground */</code></pre>
+  <p class="note">ダークモードは <code>&lt;html&gt;</code> の <code>dark</code> クラスで切り替える（Next.js なら <code>next-themes</code>、Vite なら公式ドキュメントの ThemeProvider を使う）。</p>
+
+  <h2 id="cn">cn（クラスの結合）</h2>
+<pre><code>// 2026-09 から。旧来は "@/lib/utils" から import していた
+import { cn } from "cn"
+
+&lt;div className={cn("flex items-center", isActive &amp;&amp; "bg-accent", className)} /&gt;</code></pre>
+  <p class="note"><code>cn</code> パッケージは <code>twMerge(clsx(...))</code> の置き換え。後に書いた Tailwind のクラスが前の同じ種類のクラスに勝つ（<code>cn("p-2", "p-4")</code> → <code>p-4</code>）。<code>lib/utils.ts</code> は <code>export { cn } from "cn"</code> の 1 行になり、古いプロジェクトもそのまま動く。</p>
+
+  <h2 id="myths">よくある誤解</h2>
+  <details class="myth"><summary>npm install shadcn-ui でコンポーネントが使えるようになる</summary><p>コンポーネントはパッケージとしては配られない。<code>npx shadcn add</code> でソースを手元に置き、そのファイルを import する。入る npm パッケージは、ベースのライブラリや <code>cn</code> などの依存だけ。</p></details>
+  <details class="myth"><summary>npx shadcn add を流し直せば、直したコンポーネントも安全に最新になる</summary><p>手元のファイルは自分のコードなので、上書き（<code>-o</code>）すると自分の変更は消える。<code>add button --diff</code> で上流との差分を見て、必要な所だけ取り込む。</p></details>
+  <details class="myth"><summary>Base UI が既定になったので Radix 版は非推奨</summary><p>Radix は非推奨ではなく、新しいコンポーネントも両方に出る（Base UI にしかないものを除く）。動いている Radix のプロジェクトは移行しなくてよい。</p></details>
+  <details class="myth"><summary>リンクをボタンの見た目にするには &lt;Button&gt; に a 要素を渡す</summary><p>Base UI・React Aria の <code>Button</code> は <code>role="button"</code> を付けるので、リンクの意味が失われる。<code>buttonVariants()</code> のクラスを普通の <code>&lt;a&gt;</code> に付ける（Radix 版は <code>asChild</code> を使う）。</p></details>
+
+  <h2 id="related">関連メモ</h2>
+  <ul class="related">
+    <li><a href="tailwindcss.html">Tailwind CSS 使い方</a> — コンポーネントのクラスとテーマ変数（<code>@theme inline</code>）の土台</li>
+    <li><a href="react-aria-components.html">React Aria Components 使い方</a> — <code>--base aria</code> を選んだときの下の層</li>
+  </ul>
+
+  <h2 id="sources">参考</h2>
+  <ul class="sources">
+    <li><a href="https://ui.shadcn.com/docs/cli">CLI</a>・<a href="https://ui.shadcn.com/docs/components-json">components.json</a>・<a href="https://ui.shadcn.com/docs/theming">Theming</a></li>
+    <li><a href="https://ui.shadcn.com/docs/installation/vite">Installation（Vite）</a>・<a href="https://ui.shadcn.com/docs/installation/manual">Manual Installation</a></li>
+    <li><a href="https://ui.shadcn.com/docs/changelog/2026-03-cli-v4">shadcn/cli v4</a>・<a href="https://ui.shadcn.com/docs/changelog/2026-07-base-ui-default">Base UI as the Default</a>・<a href="https://ui.shadcn.com/docs/changelog/2026-07-react-aria">React Aria</a>・<a href="https://ui.shadcn.com/docs/changelog/2026-09-cn">cn</a></li>
+    <li><a href="https://ui.shadcn.com/docs/components/base/button">Button（Base UI）</a>・<a href="https://ui.shadcn.com/docs/changelog">Changelog</a></li>
+  </ul>
+  <p class="note">確認日: 2026-11-29（shadcn 4.23.1。CLI の <code>--help</code> とドキュメントのソースで確認）</p>
+
+  <footer id="memo-backlink"><a href="index.html">&larr; 一覧に戻る</a></footer>
+</div>
+
+<script>
+document.querySelectorAll('.tabs').forEach(group => {
+  group.addEventListener('click', e => {
+    const tab = e.target.closest('.tab');
+    if (!tab) return;
+    group.querySelectorAll('.tab').forEach(t => {
+      const on = t === tab;
+      t.setAttribute('aria-selected', String(on));
+      document.getElementById(t.dataset.panel).hidden = !on;
+    });
+  });
+});
+</script>
+
+</body>
+</html>

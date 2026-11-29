@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>React Aria Components 使い方</title>
+<meta name="description" content="React Aria Components の導入、data 属性と render props でのスタイリング、主なコンポーネントと props の作法、フォーム検証・ルーティング・国際化を早見表に。">
+<meta name="memo:tags" content="フロントエンド">
+<meta name="memo:date" content="2026-11-29">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap">
+<style>
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --fg: #1c2230;
+  --fg-2: #5a6376;
+  --line: #dde1e8;
+  --accent: #0077b6; /* 実際の色は memo.config.json の branding で決まり、memo:head が上書きする */
+  --chip: #eceff4;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0a0e14;
+    --surface: #111823;
+    --fg: #cdd9e5;
+    --fg-2: #7d8b9d;
+    --line: #1e2d3d;
+    --accent: #00d4ff;
+    --chip: #18222f;
+  }
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: 'Noto Sans JP', system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.7;
+  padding: 40px 16px 72px;
+}
+.wrap { max-width: 880px; margin: 0 auto; }
+h1 {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: clamp(1.2rem, 4vw, 1.6rem);
+  color: var(--accent);
+  letter-spacing: 0.06em;
+}
+.subtitle { color: var(--fg-2); font-size: 0.85rem; margin: 4px 0 28px; }
+h2 {
+  font-size: 1.1rem;
+  margin: 36px 0 12px;
+  padding-left: 10px;
+  border-left: 3px solid var(--accent);
+}
+h3 { font-size: 0.95rem; margin: 18px 0 6px; }
+p { margin: 8px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 1.4em; margin: 8px 0; }
+li { margin: 2px 0; }
+code {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: max(0.85em, 0.68rem);
+  background: var(--chip);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+pre {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.8rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  overflow-x: auto;
+  margin: 8px 0;
+}
+pre code { background: none; padding: 0; font-size: inherit; }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px 18px;
+}
+
+/* 表 */
+table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+th { background: var(--chip); font-weight: 600; white-space: nowrap; }
+td:first-child { white-space: nowrap; }
+td code, th code { word-break: break-word; }
+@media (max-width: 600px) {
+  .stack table, .stack tbody { display: block; }
+  .stack thead { display: none; }
+  .stack tr { display: block; border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; padding: 8px 12px; background: var(--surface); }
+  .stack td { display: block; border: none; padding: 1px 0; white-space: normal; }
+  .stack td[data-l]::before { content: attr(data-l) '：'; color: var(--fg-2); font-size: 0.78rem; white-space: nowrap; }
+  .stack td:first-child code { font-weight: 700; }
+}
+
+/* 流れ */
+.pipe { display: flex; align-items: stretch; gap: 8px; }
+.pipe .st {
+  flex: 1; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--surface);
+  font-size: 0.8rem; min-width: 0;
+}
+.pipe .st b { display: block; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 0.82rem; }
+.pipe .st span { color: var(--fg-2); }
+.pipe .ar { align-self: center; color: var(--fg-2); font-family: 'JetBrains Mono', ui-monospace, monospace; }
+.pipe .ar::before { content: '→'; }
+@media (max-width: 600px) {
+  .pipe { flex-direction: column; }
+  .pipe .ar { align-self: center; }
+  .pipe .ar::before { content: '↓'; }
+}
+
+/* タブ */
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.tab {
+  border: 1px solid var(--line);
+  background: var(--chip);
+  color: var(--fg-2);
+  border-radius: 999px;
+  padding: 5px 14px;
+  min-height: 30px;
+  font: 600 0.78rem 'JetBrains Mono', ui-monospace, monospace;
+  cursor: pointer;
+}
+.tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.panel[hidden] { display: none; }
+.panel > p:first-child { margin-top: 0; }
+
+footer#memo-backlink {
+  margin-top: 40px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  text-align: center;
+}
+footer#memo-backlink a {
+  display: inline-block;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg-2);
+  font: 600 12px/1.4 'JetBrains Mono', ui-monospace, monospace;
+  letter-spacing: .08em;
+  text-decoration: none;
+}
+footer#memo-backlink a:hover { color: var(--accent); }
+
+/* 部品の組み立て図 */
+.tree { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 0.8rem; }
+.tree div { display: flex; gap: 10px; padding: 3px 0; border-bottom: 1px dashed var(--line); }
+.tree div:last-child { border-bottom: none; }
+.tree .k { flex: 0 0 16em; white-space: pre; }
+.tree .d { font-family: 'Noto Sans JP', system-ui, sans-serif; color: var(--fg-2); }
+@media (max-width: 600px) {
+  .tree div { flex-direction: column; gap: 0; }
+  .tree .k { flex: none; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>React Aria Components 使い方</h1>
+  <p class="subtitle">Adobe のアクセシブルなヘッドレス UI コンポーネント集。見た目を持たず、動きとアクセシビリティだけを提供する（v1.22 時点）</p>
+
+  <div class="card summary">
+    <strong>ざっくり言うと</strong>
+    <ul>
+      <li>React Aria Components はキーボード操作・ARIA・国際化を備えた、スタイルなしの React コンポーネント集。</li>
+      <li>状態は <code>data-pressed</code> などの data 属性と render props で受け取り、好きな CSS で装飾する。</li>
+      <li>props は <code>onPress</code>・<code>isDisabled</code> のように DOM と名前が違うので、<code>onClick</code> の感覚で書かない。</li>
+    </ul>
+  </div>
+
+  <h2 id="setup">導入</h2>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-panel="s-npm">npm</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="s-tw">Tailwind プラグイン</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="s-shadcn">スターター・shadcn</button>
+  </div>
+  <div class="panel card" id="s-npm">
+<pre><code>npm install react-aria-components</code></pre>
+<pre><code>// コンポーネントごとのサブパス（v1.17+）。メインの入口からでもよい
+import { Button } from 'react-aria-components/Button';
+import { Select, SelectValue, Label, ListBox, ListBoxItem, Popover } from 'react-aria-components/Select';
+
+// どちらも同じもの
+import { Button } from 'react-aria-components';</code></pre>
+    <p class="note">サブパスは親のコンポーネント名で、中で使う子の部品もまとめて入っている。サブパスに書き換える codemod: <code>npx @react-spectrum/codemods use-subpaths --path ./src</code>。</p>
+  </div>
+  <div class="panel card" id="s-tw" hidden>
+<pre><code>npm install tailwindcss-react-aria-components</code></pre>
+<pre><code>/* Tailwind v4 */
+@import "tailwindcss";
+@plugin "tailwindcss-react-aria-components";</code></pre>
+<pre><code>&lt;ListBoxItem className="selected:bg-blue-400 disabled:bg-gray-100" /&gt;
+&lt;Tabs className="orientation-vertical:flex-row" /&gt;   {/* data-orientation="vertical" */}</code></pre>
+    <p class="note"><code>data-</code> を省いた名前（<code>pressed:</code>・<code>focus-visible:</code> など）で書ける。値のある状態は <code>名前-値:</code>。Tailwind v3 ではプラグインの 1.x を <code>tailwind.config.js</code> に入れる。</p>
+  </div>
+  <div class="panel card" id="s-shadcn" hidden>
+    <p>公式ドキュメントの各例は、CSS 版と Tailwind 版をコピーするか、shadcn の CLI で入れられる。部品をまとめた Storybook のスターターキットもある。</p>
+<pre><code># shadcn/ui を React Aria の上で使う（2026-07 から）
+npx shadcn@latest init --base aria</code></pre>
+  </div>
+
+  <h2 id="anatomy">部品の組み立て（Select の例）</h2>
+  <p>各コンポーネントは DOM 要素を 1 つだけ描き、複雑な UI は部品を入れ子にして組み立てる。</p>
+  <div class="card">
+    <div class="tree" role="img" aria-label="Select の中に Label、Button、Popover があり、Button の中に SelectValue、Popover の中に ListBox と ListBoxItem がある構造">
+      <div><span class="k">&lt;Select&gt;</span><span class="d">状態を持つ親。<code>.react-aria-Select</code></span></div>
+      <div><span class="k">  &lt;Label&gt;</span><span class="d">ラベル。<code>for</code>・<code>aria-labelledby</code> は自動</span></div>
+      <div><span class="k">  &lt;Button&gt;</span><span class="d">開くボタン</span></div>
+      <div><span class="k">    &lt;SelectValue /&gt;</span><span class="d">選択中の値を表示</span></div>
+      <div><span class="k">  &lt;Popover&gt;</span><span class="d">浮かぶ面。<code>--trigger-width</code> が使える</span></div>
+      <div><span class="k">    &lt;ListBox&gt;</span><span class="d">選択肢のリスト（キーボード操作つき）</span></div>
+      <div><span class="k">      &lt;ListBoxItem&gt;</span><span class="d">選択肢 1 つ。<code>data-selected</code> など</span></div>
+    </div>
+  </div>
+<pre><code>import { Select, Label, Button, SelectValue, Popover, ListBox, ListBoxItem } from 'react-aria-components/Select';
+
+&lt;Select name="animal" value={animal} onChange={setAnimal}&gt;
+  &lt;Label&gt;好きな動物&lt;/Label&gt;
+  &lt;Button&gt;&lt;SelectValue /&gt;&lt;/Button&gt;
+  &lt;Popover&gt;
+    &lt;ListBox&gt;
+      &lt;ListBoxItem id="cat"&gt;ネコ&lt;/ListBoxItem&gt;
+      &lt;ListBoxItem id="dog"&gt;イヌ&lt;/ListBoxItem&gt;
+    &lt;/ListBox&gt;
+  &lt;/Popover&gt;
+&lt;/Select&gt;</code></pre>
+
+  <h2 id="styling">スタイリング</h2>
+  <div class="table-wrap stack">
+    <table>
+      <thead><tr><th>方法</th><th>書き方</th><th>メモ</th></tr></thead>
+      <tbody>
+        <tr><td data-l="方法">既定のクラス</td><td data-l="書き方"><code>.react-aria-ListBoxItem { … }</code></td><td data-l="メモ"><code>className</code> を渡さないと <code>react-aria-コンポーネント名</code> が付く</td></tr>
+        <tr><td data-l="方法">data 属性</td><td data-l="書き方"><code>[data-selected] { … }</code></td><td data-l="メモ">疑似クラスの代わり。マウス・タッチ・キーボードで同じに動く</td></tr>
+        <tr><td data-l="方法">className の関数</td><td data-l="書き方"><code>className={({isSelected}) =&gt; …}</code></td><td data-l="メモ">状態から返すクラスを決める。<code>style</code> も関数にできる</td></tr>
+        <tr><td data-l="方法">children の関数</td><td data-l="書き方"><code>{({isSelected}) =&gt; &lt;&gt;…&lt;/&gt;}</code></td><td data-l="メモ">状態で中身を変える（チェックアイコンなど）</td></tr>
+        <tr><td data-l="方法">slot</td><td data-l="書き方"><code>&lt;Button slot="increment"&gt;</code></td><td data-l="メモ">同じ部品が複数あるときの区別。CSS では <code>[slot=increment]</code></td></tr>
+        <tr><td data-l="方法">CSS 変数</td><td data-l="書き方"><code>width: var(--trigger-width)</code></td><td data-l="メモ">Popover の幅を開くボタンにそろえる。Tailwind なら <code>w-(--trigger-width)</code></td></tr>
+        <tr><td data-l="方法">Tailwind</td><td data-l="書き方"><code>data-[selected]:bg-blue-400</code></td><td data-l="メモ">プラグインがあれば <code>selected:bg-blue-400</code></td></tr>
+        <tr><td data-l="方法">render</td><td data-l="書き方"><code>render={(props, state) =&gt; &lt;motion.button {...props} /&gt;}</code></td><td data-l="メモ">描く要素を差し替える（v1.15+）。要素の種類は変えない・1 要素だけ</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>よく使う状態の data 属性</h3>
+  <div class="table-wrap stack">
+    <table>
+      <thead><tr><th>属性</th><th>いつ付くか</th><th>render props</th></tr></thead>
+      <tbody>
+        <tr><td data-l="属性"><code>data-hovered</code></td><td data-l="いつ">ポインタが乗っている（タッチでは付かない）</td><td data-l="render props"><code>isHovered</code></td></tr>
+        <tr><td data-l="属性"><code>data-pressed</code></td><td data-l="いつ">押している間</td><td data-l="render props"><code>isPressed</code></td></tr>
+        <tr><td data-l="属性"><code>data-focused</code>・<code>data-focus-visible</code></td><td data-l="いつ">フォーカス中／キーボードでのフォーカス中</td><td data-l="render props"><code>isFocused</code>・<code>isFocusVisible</code></td></tr>
+        <tr><td data-l="属性"><code>data-disabled</code></td><td data-l="いつ"><code>isDisabled</code> のとき</td><td data-l="render props"><code>isDisabled</code></td></tr>
+        <tr><td data-l="属性"><code>data-selected</code></td><td data-l="いつ">リスト・タブなどで選択中</td><td data-l="render props"><code>isSelected</code></td></tr>
+        <tr><td data-l="属性"><code>data-pending</code></td><td data-l="いつ">Button の <code>isPending</code>（フォーカスは残る）</td><td data-l="render props"><code>isPending</code></td></tr>
+        <tr><td data-l="属性"><code>data-invalid</code></td><td data-l="いつ">検証エラー</td><td data-l="render props"><code>isInvalid</code></td></tr>
+        <tr><td data-l="属性"><code>data-expanded</code></td><td data-l="いつ">ツリー・ディスクロージャーなどが開いている</td><td data-l="render props"><code>isExpanded</code></td></tr>
+        <tr><td data-l="属性"><code>data-entering</code>・<code>data-exiting</code></td><td data-l="いつ">オーバーレイの出入りのアニメーション中</td><td data-l="render props"><code>isEntering</code>・<code>isExiting</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">付く属性はコンポーネントごとに違う。各ページの API の表で確かめる。</p>
+
+  <h2 id="components">主なコンポーネント</h2>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-panel="k-btn">ボタン・入力</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="k-pick">選択・コレクション</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="k-over">オーバーレイ</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="k-other">日付・色・ナビ</button>
+  </div>
+  <div class="panel" id="k-btn">
+    <div class="table-wrap stack">
+      <table>
+        <thead><tr><th>コンポーネント</th><th>用途</th></tr></thead>
+        <tbody>
+          <tr><td data-l="名前"><code>Button</code>・<code>ToggleButton</code>・<code>ToggleButtonGroup</code></td><td data-l="用途">ボタン／押したままの切り替え</td></tr>
+          <tr><td data-l="名前"><code>Link</code></td><td data-l="用途">リンク。ルーターとは <code>render</code> でつなぐ</td></tr>
+          <tr><td data-l="名前"><code>TextField</code>・<code>SearchField</code>・<code>NumberField</code></td><td data-l="用途">文字・検索・数値（増減ボタン・ロケール別の表記）</td></tr>
+          <tr><td data-l="名前"><code>Checkbox</code>・<code>CheckboxGroup</code>・<code>RadioGroup</code>・<code>Switch</code></td><td data-l="用途">選択の入力</td></tr>
+          <tr><td data-l="名前"><code>Slider</code>・<code>Meter</code>・<code>ProgressBar</code></td><td data-l="用途">範囲の入力／量の表示</td></tr>
+          <tr><td data-l="名前"><code>Form</code>・<code>FieldError</code></td><td data-l="用途">フォーム全体の検証・サーバーのエラーの表示</td></tr>
+          <tr><td data-l="名前"><code>FileTrigger</code>・<code>DropZone</code></td><td data-l="用途">ファイルの選択／ドロップ</td></tr>
+          <tr><td data-l="名前"><code>TokenField</code></td><td data-l="用途">メンション・タグなどのトークンを混ぜた入力（v1.20 で追加、alpha）</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="panel" id="k-pick" hidden>
+    <div class="table-wrap stack">
+      <table>
+        <thead><tr><th>コンポーネント</th><th>用途</th></tr></thead>
+        <tbody>
+          <tr><td data-l="名前"><code>Select</code>・<code>ComboBox</code></td><td data-l="用途">ドロップダウン／入力しながら絞り込む</td></tr>
+          <tr><td data-l="名前"><code>Autocomplete</code></td><td data-l="用途">入力欄と Menu・ListBox などを組み合わせた絞り込み（コマンドパレットなど）</td></tr>
+          <tr><td data-l="名前"><code>ListBox</code>・<code>GridList</code>・<code>Table</code>・<code>Tree</code></td><td data-l="用途">選択・並べ替え（ドラッグ＆ドロップ）できるコレクション</td></tr>
+          <tr><td data-l="名前"><code>TagGroup</code></td><td data-l="用途">削除できるタグの並び</td></tr>
+          <tr><td data-l="名前"><code>Tabs</code>・<code>Disclosure</code>・<code>DisclosureGroup</code></td><td data-l="用途">タブ／開閉（アコーディオン）</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="panel" id="k-over" hidden>
+    <div class="table-wrap stack">
+      <table>
+        <thead><tr><th>コンポーネント</th><th>用途</th></tr></thead>
+        <tbody>
+          <tr><td data-l="名前"><code>DialogTrigger</code> ＋ <code>Modal</code> ＋ <code>Dialog</code></td><td data-l="用途">モーダル。<code>Heading slot="title"</code> が見出し、<code>Button slot="close"</code> で閉じる</td></tr>
+          <tr><td data-l="名前"><code>Popover</code>・<code>Menu</code>（<code>MenuTrigger</code>）</td><td data-l="用途">浮かぶ面／操作メニュー（<code>SubmenuTrigger</code> で入れ子）</td></tr>
+          <tr><td data-l="名前"><code>Tooltip</code>（<code>TooltipTrigger</code>）</td><td data-l="用途">短い説明。中に操作できる要素を置かない</td></tr>
+          <tr><td data-l="名前"><code>PreviewTrigger</code></td><td data-l="用途">hover・フォーカス・長押しで Popover を出す。中に操作できる要素を置ける（v1.20 で追加）</td></tr>
+          <tr><td data-l="名前"><code>Sheet</code>（<code>SheetTrigger</code>）</td><td data-l="用途">画面の端からスワイプで出す面（v1.22 で追加）</td></tr>
+          <tr><td data-l="名前"><code>UNSTABLE_Toast</code>・<code>UNSTABLE_ToastRegion</code></td><td data-l="用途">トースト通知。名前のとおりまだ不安定版</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="panel" id="k-other" hidden>
+    <div class="table-wrap stack">
+      <table>
+        <thead><tr><th>コンポーネント</th><th>用途</th></tr></thead>
+        <tbody>
+          <tr><td data-l="名前"><code>DateField</code>・<code>TimeField</code>・<code>DatePicker</code>・<code>DateRangePicker</code></td><td data-l="用途">日付・時刻。値は <code>@internationalized/date</code> の型（<code>parseDate('2026-11-29')</code> など）</td></tr>
+          <tr><td data-l="名前"><code>Calendar</code>・<code>RangeCalendar</code></td><td data-l="用途">カレンダー（和暦などの暦にも対応）</td></tr>
+          <tr><td data-l="名前"><code>ColorPicker</code>・<code>ColorArea</code>・<code>ColorSlider</code> など</td><td data-l="用途">色の選択</td></tr>
+          <tr><td data-l="名前"><code>Breadcrumbs</code>・<code>Toolbar</code></td><td data-l="用途">パンくず／ボタンの並び（矢印キーで移動）</td></tr>
+          <tr><td data-l="名前"><code>NavigationTree</code></td><td data-l="用途">サイドバーのような入れ子のリンク（v1.21 で追加）</td></tr>
+          <tr><td data-l="名前"><code>I18nProvider</code>・<code>VisuallyHidden</code>・<code>FocusScope</code></td><td data-l="用途">ロケール指定／見た目だけ隠す／フォーカスの閉じ込め</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <h2 id="props">props の作法（DOM との違い）</h2>
+  <div class="table-wrap stack">
+    <table>
+      <thead><tr><th>React Aria</th><th>DOM の感覚</th><th>メモ</th></tr></thead>
+      <tbody>
+        <tr><td data-l="React Aria"><code>onPress</code></td><td data-l="DOM"><code>onClick</code></td><td data-l="メモ">マウス・タッチ・キーボードを同じに扱う。<code>onClick</code> も別名として動くが非推奨。<code>onPressStart</code>・<code>onPressEnd</code> もある</td></tr>
+        <tr><td data-l="React Aria"><code>isDisabled</code>・<code>isRequired</code>・<code>isReadOnly</code></td><td data-l="DOM"><code>disabled</code>・<code>required</code></td><td data-l="メモ">真偽値は <code>is</code> で始まる</td></tr>
+        <tr><td data-l="React Aria"><code>onChange(value)</code></td><td data-l="DOM"><code>onChange(event)</code></td><td data-l="メモ">イベントではなく値を受け取る</td></tr>
+        <tr><td data-l="React Aria"><code>value</code>・<code>defaultValue</code></td><td data-l="DOM">同じ</td><td data-l="メモ">制御・非制御の両方。Select は <code>value</code>／<code>onChange</code>（<code>selectedKey</code>・<code>onSelectionChange</code> は非推奨）</td></tr>
+        <tr><td data-l="React Aria"><code>selectedKeys</code>・<code>onSelectionChange</code></td><td data-l="DOM">—</td><td data-l="メモ">ListBox・Table などの選択。<code>selectionMode="multiple"</code> で複数</td></tr>
+        <tr><td data-l="React Aria"><code>items</code> ＋ 関数の children</td><td data-l="DOM"><code>array.map</code></td><td data-l="メモ">動的なコレクション。各要素の <code>id</code> が選択のキー。描画はメモ化される</td></tr>
+        <tr><td data-l="React Aria"><code>textValue</code></td><td data-l="DOM">—</td><td data-l="メモ">中身が文字だけでない項目の、型で選ぶとき・読み上げ用の文字</td></tr>
+        <tr><td data-l="React Aria"><code>aria-label</code></td><td data-l="DOM">同じ</td><td data-l="メモ"><code>Label</code> を置かないときは必須（開発時に警告が出る）</td></tr>
+      </tbody>
+    </table>
+  </div>
+<pre><code>// 動的なコレクション
+&lt;ListBox aria-label="動物" items={animals} selectionMode="multiple"
+  selectedKeys={selected} onSelectionChange={setSelected}&gt;
+  {item =&gt; &lt;ListBoxItem id={item.id}&gt;{item.name}&lt;/ListBoxItem&gt;}
+&lt;/ListBox&gt;</code></pre>
+
+  <h2 id="forms">フォームと検証</h2>
+<pre><code>import { Form, TextField, Label, Input, FieldError, Button } from 'react-aria-components';
+
+&lt;Form validationErrors={serverErrors} onSubmit={handleSubmit}&gt;
+  &lt;TextField name="email" type="email" isRequired&gt;
+    &lt;Label&gt;メール&lt;/Label&gt;
+    &lt;Input /&gt;
+    &lt;FieldError /&gt;          {/* ブラウザの検証メッセージを好きな見た目で出す */}
+  &lt;/TextField&gt;
+  &lt;TextField name="username" validate={v =&gt; v === 'admin' ? '使えない名前です' : null}&gt;
+    &lt;Label&gt;ユーザー名&lt;/Label&gt;
+    &lt;Input /&gt;
+    &lt;FieldError /&gt;
+  &lt;/TextField&gt;
+  &lt;Button type="submit"&gt;送信&lt;/Button&gt;
+&lt;/Form&gt;</code></pre>
+  <ol class="steps">
+    <li><b>制約で検証</b><code>isRequired</code>・<code>minLength</code>・<code>pattern</code>・<code>type="email"</code>・<code>minValue</code> などは HTML の制約検証として、確定時（blur など）と送信時に検査される。</li>
+    <li><b>関数で検証</b><code>validate</code> にエラー文（または <code>null</code>）を返す関数を渡す。表示は確定してから。</li>
+    <li><b>サーバーのエラー</b><code>Form</code> の <code>validationErrors</code> に <code>{ name: 'メッセージ' }</code> を渡すと、その欄を直すまで表示される。</li>
+    <li><b>送信を止めない</b>既定では不正な欄があると送信できない。支援技術に伝えるだけにするなら <code>validationBehavior="aria"</code>。</li>
+  </ol>
+  <p class="note">既定のエラー文はブラウザの言語で出る（<code>I18nProvider</code> の影響を受けない）。文言を変えるなら <code>&lt;FieldError&gt;{({validationDetails}) =&gt; …}&lt;/FieldError&gt;</code>。</p>
+
+  <h2 id="routing">ルーティングと国際化</h2>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-panel="r-link">Link</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="r-router">RouterProvider</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="r-i18n">国際化</button>
+  </div>
+  <div class="panel card" id="r-link">
+<pre><code>import { Link } from 'react-aria-components/Link';
+import NextLink from 'next/link';
+import { Link as RouterLink } from 'react-router';
+
+// Next.js
+&lt;Link href="/about" render={props =&gt; &lt;NextLink {...props} /&gt;}&gt;About&lt;/Link&gt;
+
+// React Router
+&lt;Link href="/about" render={props =&gt; &lt;RouterLink {...props} to={props.href} /&gt;}&gt;About&lt;/Link&gt;</code></pre>
+    <p class="note"><code>render</code> でルーターのリンクに描かせると、プリフェッチなどルーターの機能が使える。</p>
+  </div>
+  <div class="panel card" id="r-router" hidden>
+<pre><code>import { RouterProvider } from 'react-aria-components';
+import { useNavigate, useHref } from 'react-router';
+
+function App() {
+  const navigate = useNavigate();
+  return (
+    &lt;RouterProvider navigate={navigate} useHref={useHref}&gt;
+      {/* href を持つ MenuItem・Tab・ListBoxItem などがルーターで遷移する */}
+    &lt;/RouterProvider&gt;
+  );
+}</code></pre>
+  </div>
+  <div class="panel card" id="r-i18n" hidden>
+<pre><code>import { I18nProvider } from 'react-aria-components/I18nProvider';
+
+&lt;I18nProvider locale="ja-JP"&gt;
+  &lt;App /&gt;   {/* 日付・数値の表記、カレンダー、読み上げの文言が日本語になる */}
+&lt;/I18nProvider&gt;</code></pre>
+<pre><code>// vite.config.ts: 使う言語の文言だけをバンドルに入れる
+import optimizeLocales from '@react-aria/optimize-locales-plugin';
+
+export default defineConfig({
+  plugins: [
+    { ...optimizeLocales.vite({ locales: ['ja-JP', 'en-US'] }), enforce: 'pre' },
+  ],
+});</code></pre>
+    <p class="note">何もしないと 30 以上の言語の文言がバンドルに入る。SSR では <code>&lt;html lang dir&gt;</code> とサーバー側のロケールをそろえる。</p>
+  </div>
+
+  <h2 id="myths">よくある誤解</h2>
+  <details class="myth"><summary>Button の押したときの処理は onClick と onPress のどちらで書いても同じ</summary><p><code>onClick</code> も <code>onPress</code> の別名として動く（v1.8 から）が、他のライブラリとの互換用で推奨されない。<code>onPress</code> はタッチのキャンセルやキーボードの Enter・Space まで同じに扱い、マウス以外の入力の詳しい情報も受け取れる。<code>data-pressed</code> もこれに合わせて付くので、押したときの処理は <code>onPress</code> に書く。</p></details>
+  <details class="myth"><summary>CSS の :hover と :focus で装飾すれば十分</summary><p><code>:hover</code> はタッチ後に残り、<code>:focus</code> はマウスのクリックでも枠が出る。<code>data-hovered</code>・<code>data-focus-visible</code> を使うと、入力方法ごとに意図どおりの見た目になる。</p></details>
+  <details class="myth"><summary>React Aria Components には既定のテーマがある</summary><p>スタイルは何も含まれない（既定のクラス名と data 属性だけ）。見た目はドキュメントの CSS・Tailwind の例やスターターキットをコピーして作るか、shadcn/ui の <code>--base aria</code> を使う。</p></details>
+  <details class="myth"><summary>コレクションの項目は key を付ければ選択できる</summary><p>選択や更新の追跡に使うのは <code>id</code>。<code>items</code> を渡すと各オブジェクトの <code>id</code> を探し、無ければ項目に <code>id</code> prop を付ける。</p></details>
+
+  <h2 id="related">関連メモ</h2>
+  <ul class="related">
+    <li><a href="tailwindcss.html">Tailwind CSS 使い方</a> — data 属性をバリアント（<code>data-[selected]:</code>）で装飾する</li>
+    <li><a href="shadcn-ui.html">shadcn/ui 使い方</a> — React Aria を下に敷いたスタイル付きのコンポーネント（<code>--base aria</code>）</li>
+    <li><a href="vanilla-extract.html">vanilla-extract 使い方</a> — <code>className</code> にそのまま渡せる型付きの CSS</li>
+  </ul>
+
+  <h2 id="sources">参考</h2>
+  <ul class="sources">
+    <li><a href="https://react-aria.adobe.com/getting-started">Getting started</a>・<a href="https://react-aria.adobe.com/styling">Styling</a>・<a href="https://react-aria.adobe.com/customization">Customization</a></li>
+    <li><a href="https://react-aria.adobe.com/collections">Collections</a>・<a href="https://react-aria.adobe.com/forms">Forms</a>・<a href="https://react-aria.adobe.com/frameworks">Framework setup</a></li>
+    <li><a href="https://react-aria.adobe.com/Button">Button</a>・<a href="https://react-aria.adobe.com/Link">Link</a>・<a href="https://react-aria.adobe.com/Select">Select</a></li>
+    <li>リリースノート: <a href="https://react-aria.adobe.com/releases/v1-15-0">v1.15</a>・<a href="https://react-aria.adobe.com/releases/v1-17-0">v1.17</a>・<a href="https://react-aria.adobe.com/releases/v1-20-0">v1.20</a>・<a href="https://react-aria.adobe.com/releases/v1-21-0">v1.21</a>・<a href="https://react-aria.adobe.com/releases/v1-22-0">v1.22</a></li>
+  </ul>
+  <p class="note">確認日: 2026-11-29（react-aria-components 1.22.1。公開されている名前はパッケージで確認）</p>
+
+  <footer id="memo-backlink"><a href="index.html">&larr; 一覧に戻る</a></footer>
+</div>
+
+<script>
+document.querySelectorAll('.tabs').forEach(group => {
+  group.addEventListener('click', e => {
+    const tab = e.target.closest('.tab');
+    if (!tab) return;
+    group.querySelectorAll('.tab').forEach(t => {
+      const on = t === tab;
+      t.setAttribute('aria-selected', String(on));
+      document.getElementById(t.dataset.panel).hidden = !on;
+    });
+  });
+});
+</script>
+
+</body>
+</html>

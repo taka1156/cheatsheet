@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cloudflare API トークン権限の選び方</title>
+<meta name="description" content="Cloudflare の権限が User・Account・Zone のどこに属するかの図と、利用量の取得・デプロイ・DNS 自動更新などユースケース別に付ける権限と対象の早見表。">
+<meta name="memo:tags" content="Cloudflare, セキュリティ">
+<meta name="memo:date" content="2026-12-07">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap">
+<style>
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --fg: #1c2230;
+  --fg-2: #5a6376;
+  --line: #dde1e8;
+  --accent: #0077b6; /* 実際の色は memo.config.json の branding で決まり、memo:head が上書きする */
+  --chip: #eceff4;
+  /* 権限の種類（User・Account・Zone）の色分け */
+  --c-user: #a3367a;
+  --c-account: #a14f0b;
+  --c-zone: #55731a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0a0e14;
+    --surface: #111823;
+    --fg: #cdd9e5;
+    --fg-2: #7d8b9d;
+    --line: #1e2d3d;
+    --accent: #00d4ff;
+    --chip: #18222f;
+    --c-user: #ef7cc0;
+    --c-account: #f0954a;
+    --c-zone: #a3c94e;
+  }
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: 'Noto Sans JP', system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.7;
+  padding: 40px 16px 72px;
+}
+.wrap { max-width: 880px; margin: 0 auto; }
+h1 {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: clamp(1.2rem, 4vw, 1.6rem);
+  color: var(--accent);
+  letter-spacing: 0.06em;
+}
+.subtitle { color: var(--fg-2); font-size: 0.85rem; margin: 4px 0 28px; }
+h2 {
+  font-size: 1.1rem;
+  margin: 36px 0 12px;
+  padding-left: 10px;
+  border-left: 3px solid var(--accent);
+}
+h3 { font-size: 0.95rem; margin: 18px 0 6px; }
+p { margin: 8px 0; }
+a { color: var(--accent); }
+code {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: max(0.85em, 0.68rem);
+  background: var(--chip);
+  padding: 1px 5px;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+pre {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.8rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  overflow-x: auto;
+}
+pre code { background: none; padding: 0; overflow-wrap: normal; }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px 18px;
+}
+
+/* ---- 区分けの図 ---- */
+.scope-map { display: grid; gap: 10px; }
+.zone-box, .acct-box, .user-box {
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: var(--surface);
+}
+.user-box { border-color: var(--c-user); border-style: dotted; }
+.acct-box { border-color: var(--c-account); }
+.zone-box { border-color: var(--c-zone); border-style: dashed; background: var(--bg); margin-top: 10px; }
+.box-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 6px; }
+.box-head b { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 0.95rem; }
+.user-box > .box-head b { color: var(--c-user); }
+.acct-box > .box-head b { color: var(--c-account); }
+.zone-box > .box-head b { color: var(--c-zone); }
+.box-head small { color: var(--fg-2); font-size: 0.78rem; }
+.target { font-size: 0.78rem; color: var(--fg-2); margin: 0 0 8px; }
+.target span { display: inline-block; background: var(--chip); border-radius: 999px; padding: 0 8px; margin: 2px 4px 2px 0; color: var(--fg); }
+.perm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 6px; }
+.perm {
+  background: var(--chip);
+  border-radius: 6px;
+  padding: 6px 9px;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+.perm b { display: block; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 0.78rem; }
+.perm span { color: var(--fg-2); font-size: 0.74rem; }
+.link-down { text-align: center; color: var(--fg-2); font-size: 0.78rem; }
+.link-down::before { content: '↓ '; }
+.finer { margin-top: 10px; border: 1px dashed var(--line); border-radius: 8px; padding: 8px 12px; font-size: 0.8rem; }
+.finer b { font-size: 0.8rem; }
+
+/* 種類のラベル（表の中） */
+.sc {
+  display: inline-block;
+  font: 700 0.7rem 'JetBrains Mono', ui-monospace, monospace;
+  border: 1.5px solid currentColor;
+  border-radius: 4px;
+  padding: 0 5px;
+  white-space: nowrap;
+}
+.sc-user { color: var(--c-user); border-style: dotted; }
+.sc-account { color: var(--c-account); }
+.sc-zone { color: var(--c-zone); border-style: dashed; }
+.sc-other { color: var(--fg-2); }
+.legend .sc { margin-right: 4px; }
+
+/* 表 */
+table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+.uc table { min-width: 640px; }
+.uc th:nth-child(1) { width: 27%; }
+.uc th:nth-child(2) { width: 26%; }
+.uc th:nth-child(3) { width: 17%; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+th { font-size: 0.75rem; color: var(--fg-2); font-weight: 700; white-space: nowrap; }
+tr:last-child td { border-bottom: none; }
+td .perm-line { display: block; margin: 2px 0; }
+td.note-cell { color: var(--fg-2); font-size: 0.78rem; }
+
+/* タブ */
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.tab {
+  border: 1px solid var(--line);
+  background: var(--chip);
+  color: var(--fg-2);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font: 600 0.78rem 'JetBrains Mono', ui-monospace, monospace;
+  cursor: pointer;
+}
+.tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.panel[hidden] { display: none; }
+
+footer#memo-backlink {
+  margin-top: 40px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  text-align: center;
+}
+footer#memo-backlink a {
+  display: inline-block;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg-2);
+  font: 600 12px/1.4 'JetBrains Mono', ui-monospace, monospace;
+  letter-spacing: .08em;
+  text-decoration: none;
+}
+footer#memo-backlink a:hover { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Cloudflare API トークン権限の選び方</h1>
+  <p class="subtitle">権限が User・Account・Zone のどこに属するかと、ユースケース別に「どの権限を・どこに対して」付けるかの早見表（2026 年 12 月時点）</p>
+
+  <div class="card summary">
+    <strong>ざっくり言うと</strong>
+    <ul>
+      <li>権限は User（自分）・Account（アカウント）・Zone（ドメイン）の 3 種類に分かれ、種類ごとに対象を選ぶ。</li>
+      <li>課金や Workers・R2 などは Account、DNS・キャッシュ・サイトの分析は Zone、トークン発行は User に付ける。</li>
+      <li>迷ったら API リファレンスの各エンドポイントにある必要な権限を見て、Read と対象の絞り込みから始める。</li>
+    </ul>
+  </div>
+
+  <h2 id="map">権限の区分け</h2>
+  <p>トークンのポリシーは「種類 → 権限名 → Read / Edit → 対象（リソース）」で作る。種類によって選べる対象が違う。図の箱が種類で、中が代表的な権限名（ダッシュボードの表記）。種類は色と枠線（User は点線・Account は実線・Zone は破線）で分けている。</p>
+  <div class="legend">
+    <span><span class="sc sc-user">User</span>自分のプロフィールまわり</span>
+    <span><span class="sc sc-account">Account</span>アカウント全体の製品・設定</span>
+    <span><span class="sc sc-zone">Zone</span>ドメイン（ゾーン）ごとの設定</span>
+  </div>
+
+  <div class="scope-map">
+    <div class="user-box">
+      <div class="box-head"><b>User</b><small>トークンを作ったユーザー自身</small></div>
+      <p class="target">対象: <span>自分だけ（選択なし）</span></p>
+      <div class="perm-grid">
+        <div class="perm"><b>API Tokens</b><span>トークンの一覧・発行（API から作る）</span></div>
+        <div class="perm"><b>Memberships</b><span>自分が所属するアカウントの一覧</span></div>
+        <div class="perm"><b>User Details</b><span>自分のユーザー情報（<code>GET /user</code>）</span></div>
+      </div>
+    </div>
+
+    <p class="link-down">Memberships で 1 つ以上のアカウントに所属する</p>
+
+    <div class="acct-box">
+      <div class="box-head"><b>Account</b><small>請求・メンバー・開発者向け製品の単位</small></div>
+      <p class="target">対象: <span>特定のアカウント</span><span>すべてのアカウント</span></p>
+      <div class="perm-grid">
+        <div class="perm"><b>Billing</b><span>請求情報・課金対象の利用量</span></div>
+        <div class="perm"><b>Account Analytics</b><span>Workers・R2・D1 などの分析（GraphQL）</span></div>
+        <div class="perm"><b>Account Settings</b><span>アカウント情報・監査ログ</span></div>
+        <div class="perm"><b>Workers Scripts / KV / R2 / D1</b><span>Workers と各ストレージ</span></div>
+        <div class="perm"><b>Cloudflare Pages</b><span>Pages のプロジェクト・デプロイ</span></div>
+        <div class="perm"><b>Cloudflare Tunnel</b><span>トンネルの作成・設定</span></div>
+        <div class="perm"><b>Logs</b><span>アカウント単位のデータセットの Logpush</span></div>
+        <div class="perm"><b>Notifications</b><span>通知（アラート）の設定</span></div>
+      </div>
+
+      <div class="zone-box">
+        <div class="box-head"><b>Zone</b><small>アカウントに追加したドメイン 1 つ</small></div>
+        <p class="target">対象: <span>特定のゾーン</span><span>アカウント内の全ゾーン</span><span>全アカウントの全ゾーン</span></p>
+        <div class="perm-grid">
+          <div class="perm"><b>Zone</b><span>ゾーンの一覧・ゾーン ID を引く</span></div>
+          <div class="perm"><b>DNS</b><span>DNS レコード</span></div>
+          <div class="perm"><b>Cache Purge</b><span>キャッシュの削除</span></div>
+          <div class="perm"><b>Analytics</b><span>サイトのトラフィック分析</span></div>
+          <div class="perm"><b>Logs</b><span>ゾーン単位のデータセットのログ</span></div>
+          <div class="perm"><b>SSL and Certificates</b><span>証明書</span></div>
+          <div class="perm"><b>Zone WAF / Zone Settings</b><span>WAF・ゾーンの各種設定</span></div>
+          <div class="perm"><b>Workers Routes</b><span>ドメインに Worker をつなぐルート</span></div>
+        </div>
+      </div>
+
+      <div class="finer">
+        <b>さらに細かく絞れるもの</b>
+        <ul style="padding-left:1.2em;margin-top:4px">
+          <li>Worker 1 つ: Workers のロール（Editor など）を Worker 単位で付けられる（2026 年 9 月から）。</li>
+          <li>R2 バケット: R2 の画面で作る API トークンの Object Read &amp; Write / Object Read only はバケットを選べる（S3 互換 API 用）。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <p class="note">ダッシュボードでは Read / Edit、API の権限名では同じものが Read / Write と表記される（例: DNS Write）。Cache Purge は「Purge」だけ。全部の権限は公式の API token permissions に一覧がある。</p>
+
+  <h2 id="usecases">ユースケース別の権限</h2>
+  <p>「種類」が上の図の箱、「対象」がその箱で選ぶリソース。対象は必要なものだけに絞る（全ゾーンが要るのは、ツールがゾーンを自分で探すときだけ）。</p>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-panel="uc-read">読む・監視</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="uc-deploy">デプロイ・自動化</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="uc-token">トークン・ユーザー</button>
+  </div>
+
+  <div class="panel uc" id="uc-read">
+    <div class="card table-wrap">
+      <table>
+        <thead><tr><th>やりたいこと</th><th>種類 / 権限</th><th>対象</th><th>メモ</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><b>利用量・料金を取る</b>（製品別の課金対象の利用量と金額）</td>
+            <td><span class="sc sc-account">Account</span> Billing → Read</td>
+            <td>対象のアカウント</td>
+            <td class="note-cell">Billable Usage API（2026 年 8 月発表、セルフサーブのアカウントのみ）。テンプレート「Read billing info」でも作れる</td>
+          </tr>
+          <tr>
+            <td><b>Workers・R2・D1 などの使用状況</b>（リクエスト数・保存量など）</td>
+            <td><span class="sc sc-account">Account</span> Account Analytics → Read</td>
+            <td>対象のアカウント</td>
+            <td class="note-cell">GraphQL Analytics API の <code>accounts(filter: {accountTag})</code> 側のデータセット。金額は出ない</td>
+          </tr>
+          <tr>
+            <td><b>サイトのトラフィック</b>（リクエスト数・転送量・キャッシュ率）</td>
+            <td><span class="sc sc-zone">Zone</span> Analytics → Read</td>
+            <td>見たいゾーンだけ</td>
+            <td class="note-cell">GraphQL の <code>zones(filter: {zoneTag})</code> 側。テンプレート「Read analytics and logs」は Logs Read も付く</td>
+          </tr>
+          <tr>
+            <td><b>監査ログを読む</b>（誰が何を変えたか）</td>
+            <td><span class="sc sc-account">Account</span> Account Settings → Read</td>
+            <td>対象のアカウント</td>
+            <td class="note-cell"><code>GET /accounts/{account_id}/logs/audit</code>（v2）</td>
+          </tr>
+          <tr>
+            <td><b>ログを読む</b>（Logpull）</td>
+            <td><span class="sc sc-zone">Zone</span> Logs → Read</td>
+            <td>見たいゾーンだけ</td>
+            <td class="note-cell">Instant Logs は、公式の権限一覧ではアカウント側の Logs Read の説明にだけ書かれている。Logpush のジョブを触るなら Read では足りず Edit（下のタブ）</td>
+          </tr>
+          <tr>
+            <td><b>全体を読み取り専用で棚卸し</b>（監査・Terraform の plan など）</td>
+            <td><span class="sc sc-other">テンプレート</span> Read All Resources</td>
+            <td>Account・Zone・User</td>
+            <td class="note-cell">すべての Read 権限が付く。範囲が広いので期限か IP 制限を付ける</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="panel uc" id="uc-deploy" hidden>
+    <div class="card table-wrap">
+      <table>
+        <thead><tr><th>やりたいこと</th><th>種類 / 権限</th><th>対象</th><th>メモ</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><b>Workers を CI からデプロイ</b>（wrangler）</td>
+            <td>
+              <span class="perm-line"><span class="sc sc-account">Account</span> Workers Scripts → Edit</span>
+              <span class="perm-line"><span class="sc sc-zone">Zone</span> Workers Routes → Edit</span>
+            </td>
+            <td>デプロイ先のアカウント／ルートを置くゾーン</td>
+            <td class="note-cell">テンプレート「Edit Cloudflare Workers」が基本（KV・R2 の Edit、Workers Tail の Read、Account Settings の Read も付く）。ルートを使わないなら Zone の行は不要</td>
+          </tr>
+          <tr>
+            <td><b>特定の Worker だけ更新させる</b></td>
+            <td><span class="sc sc-account">Account</span> Workers の Editor ロール</td>
+            <td>その Worker 1 つ</td>
+            <td class="note-cell">Editor は更新・デプロイまでで、Worker の作成・削除はできない。wrangler ではアカウント API トークンを使う</td>
+          </tr>
+          <tr>
+            <td><b>Pages に Direct Upload</b>（GitHub Actions など）</td>
+            <td><span class="sc sc-account">Account</span> Cloudflare Pages → Edit</td>
+            <td>対象のアカウント</td>
+            <td class="note-cell">あわせて <code>CLOUDFLARE_ACCOUNT_ID</code> を渡す</td>
+          </tr>
+          <tr>
+            <td><b>DNS レコードを自動で更新</b>（DDNS・cert-manager・lego などの DNS-01）</td>
+            <td>
+              <span class="perm-line"><span class="sc sc-zone">Zone</span> DNS → Edit</span>
+              <span class="perm-line"><span class="sc sc-zone">Zone</span> Zone → Read</span>
+            </td>
+            <td>書き換えるゾーン（ツールがゾーンを探すなら全ゾーン）</td>
+            <td class="note-cell">Zone Read はドメイン名からゾーン ID を引くのに要る。lego などは Zone Read 用と DNS Edit 用にトークンを分けられる</td>
+          </tr>
+          <tr>
+            <td><b>デプロイ後にキャッシュを消す</b></td>
+            <td><span class="sc sc-zone">Zone</span> Cache Purge → Purge</td>
+            <td>消すゾーンだけ</td>
+            <td class="note-cell"><code>POST /zones/{zone_id}/purge_cache</code></td>
+          </tr>
+          <tr>
+            <td><b>Tunnel を API で作って公開</b></td>
+            <td>
+              <span class="perm-line"><span class="sc sc-account">Account</span> Cloudflare Tunnel → Edit</span>
+              <span class="perm-line"><span class="sc sc-zone">Zone</span> DNS → Edit</span>
+            </td>
+            <td>アカウント／公開するホスト名のゾーン</td>
+            <td class="note-cell">DNS Edit は公開ホスト名の CNAME を作るため。動かすだけなら API トークンは要らず、トンネルのトークンで足りる</td>
+          </tr>
+          <tr>
+            <td><b>Logpush のジョブを作る</b>（ログを外部へ送る）</td>
+            <td><span class="sc sc-zone">Zone</span> か <span class="sc sc-account">Account</span> Logs → Edit</td>
+            <td>データセットに合わせる</td>
+            <td class="note-cell">ゾーンのデータセットはゾーンのトークン、アカウントのデータセットはアカウントのトークン。一覧を見るだけでも Edit が要る。Zero Trust のデータセットは Zero Trust: PII Read も要る</td>
+          </tr>
+          <tr>
+            <td><b>R2 にファイルを置く</b>（S3 互換 API）</td>
+            <td><span class="sc sc-other">R2 のトークン</span> Object Read &amp; Write</td>
+            <td>使うバケットだけ</td>
+            <td class="note-cell">R2 の画面の Manage API Tokens で作る。S3 互換 API 専用で、REST API・wrangler からは使えない</td>
+          </tr>
+          <tr>
+            <td><b>D1 に SQL を投げる</b></td>
+            <td><span class="sc sc-account">Account</span> D1 → Edit</td>
+            <td>対象のアカウント</td>
+            <td class="note-cell">読むだけなら D1 → Read</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="panel uc" id="uc-token" hidden>
+    <div class="card table-wrap">
+      <table>
+        <thead><tr><th>やりたいこと</th><th>種類 / 権限</th><th>対象</th><th>メモ</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><b>API からトークンを発行する</b></td>
+            <td><span class="sc sc-user">User</span> API Tokens → Edit</td>
+            <td>自分</td>
+            <td class="note-cell">テンプレート「Create Additional Tokens」。ほかの権限を付けず、期限か IP で絞る</td>
+          </tr>
+          <tr>
+            <td><b>所属しているアカウントを一覧</b></td>
+            <td><span class="sc sc-user">User</span> Memberships → Read</td>
+            <td>自分</td>
+            <td class="note-cell"><code>GET /memberships</code>。テンプレート「User Memberships Read」</td>
+          </tr>
+          <tr>
+            <td><b>自分のユーザー情報を見る</b></td>
+            <td><span class="sc sc-user">User</span> User Details → Read</td>
+            <td>自分</td>
+            <td class="note-cell"><code>GET /user</code>。テンプレート「User Details Read」</td>
+          </tr>
+          <tr>
+            <td><b>アカウントの情報を見る</b></td>
+            <td><span class="sc sc-account">Account</span> Account Settings → Read</td>
+            <td>対象のアカウント</td>
+            <td class="note-cell">テンプレート「Account Settings Read」</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">参考: Workers Builds が自動で作るトークンは、Account Settings Read・Workers Scripts / KV / R2 Edit（Account）、Workers Routes Edit（アカウントの全ゾーン）、User Details Read・Memberships Read（User）の組み合わせ。</p>
+  </div>
+
+  <h2 id="steps">権限を決める手順</h2>
+  <ol class="steps">
+    <li><b>操作の置き場所を図で探す</b>DNS やキャッシュならゾーン、Workers・R2・課金ならアカウント、トークンなら自分。パスが <code>/zones/…</code> か <code>/accounts/…</code> か <code>/user/…</code> かも目安になる。</li>
+    <li><b>API リファレンスで権限名を確かめる</b>各エンドポイントのページに、受け付ける権限（どれか 1 つあればよい）が書いてある。</li>
+    <li><b>Read から始める</b>Edit は作成・取得・更新・削除・一覧、Read は取得・一覧。書き込まない処理には Read だけを付ける。</li>
+    <li><b>対象を絞る</b>特定のアカウント・特定のゾーンを選ぶ。「全アカウントの全ゾーン」は、あとから足したゾーンにも届く。</li>
+    <li><b>使える条件を絞る</b>IP アドレスの制限と有効期限を付ける。作り方は「Cloudflare API 使い方」を参照。</li>
+  </ol>
+
+  <h2 id="myths">よくある誤解</h2>
+  <details class="myth"><summary>利用量は Analytics の Read 権限があれば取れる</summary><p>リクエスト数や保存量などの計測値は Account Analytics / Analytics の Read で取れるが、課金対象の利用量と金額は Billing の Read が要る（Billable Usage API）。</p></details>
+  <details class="myth"><summary>DNS の Edit だけ付ければ DNS-01 や DDNS のツールは動く</summary><p>多くのツールはドメイン名からゾーン ID を引くので、Zone の Read も要る。足りないとゾーン一覧の権限が無いというエラーになる。</p></details>
+  <details class="myth"><summary>Logpush のジョブを一覧するだけなら Logs の Read で足りる</summary><p>ジョブの設定に機密情報が入るため、Logpush の API はすべて Logs の Edit が要る。Read で使えるのは Logpull など（Instant Logs はアカウント側の Logs Read）。</p></details>
+  <details class="myth"><summary>R2 の Object Read &amp; Write トークンなら wrangler からもアップロードできる</summary><p>Object Read &amp; Write / Object Read only は S3 互換 API だけで使える。REST API や wrangler で R2 を触るなら Workers R2 Storage の権限を使う。</p></details>
+
+  <h2 id="related">関連メモ</h2>
+  <ul class="related">
+    <li><a href="cloudflare-api.html">Cloudflare API 使い方</a> — トークンの作り方・ユーザー用とアカウント用の違い・GraphQL の呼び方</li>
+    <li><a href="cf-config.html">cf/config チートシート</a> — cf で Workers をデプロイするときのトークンの使いどころ</li>
+  </ul>
+
+  <h2 id="sources">参考</h2>
+  <ul class="sources">
+    <li><a href="https://developers.cloudflare.com/fundamentals/api/reference/permissions/">API token permissions</a>・<a href="https://developers.cloudflare.com/fundamentals/api/reference/template/">API token templates</a></li>
+    <li><a href="https://developers.cloudflare.com/fundamentals/api/how-to/create-via-api/">Create tokens via API</a>（リソースの指定方法）・<a href="https://developers.cloudflare.com/fundamentals/api/get-started/create-token/">Create API token</a></li>
+    <li><a href="https://blog.cloudflare.com/billable-usage-api/">Introducing the Billable Usage API</a>（2026-08-03）・<a href="https://developers.cloudflare.com/billing/understand/billing-permissions/">Billing permissions</a></li>
+    <li><a href="https://developers.cloudflare.com/analytics/graphql-api/getting-started/authentication/api-token-auth/">Configure an Analytics API token</a></li>
+    <li><a href="https://developers.cloudflare.com/api/resources/accounts/subresources/logs/subresources/audit/methods/list">Get account audit logs (Version 2)</a></li>
+    <li><a href="https://developers.cloudflare.com/workers/authorization/">Workers authorization</a>・<a href="https://blog.cloudflare.com/workers-granular-authorization/">Workers granular authorization</a>（2026-09-15）・<a href="https://developers.cloudflare.com/workers/ci-cd/builds/configuration">Workers Builds configuration</a>・<a href="https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/">Workers GitHub Actions</a></li>
+    <li><a href="https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration">Pages: Direct Upload with CI</a></li>
+    <li><a href="https://cert-manager.io/docs/configuration/acme/dns01/cloudflare/">cert-manager: Cloudflare</a>・<a href="https://go-acme.github.io/lego/dns/cloudflare">lego: Cloudflare</a></li>
+    <li><a href="https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel-api/">Create a tunnel (API)</a></li>
+    <li><a href="https://developers.cloudflare.com/logs/logpush/permissions/">Logs permissions</a>・<a href="https://developers.cloudflare.com/logs/get-started/api-configuration/">Logpush API configuration</a></li>
+    <li><a href="https://developers.cloudflare.com/r2/api/tokens/">R2 API tokens</a></li>
+  </ul>
+  <p class="note">2026-12-07 に確認。</p>
+
+  <footer id="memo-backlink"><a href="index.html">&larr; 一覧に戻る</a></footer>
+</div>
+
+<script>
+document.querySelectorAll('.tabs').forEach(group => {
+  group.addEventListener('click', e => {
+    const tab = e.target.closest('.tab');
+    if (!tab) return;
+    group.querySelectorAll('.tab').forEach(t => {
+      const on = t === tab;
+      t.setAttribute('aria-selected', String(on));
+      document.getElementById(t.dataset.panel).hidden = !on;
+    });
+  });
+});
+</script>
+
+</body>
+</html>

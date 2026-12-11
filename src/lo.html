@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>samber/lo 使い方</title>
+<meta name="description" content="Go のジェネリクス製ユーティリティ samber/lo の主な関数を用途別にまとめ、標準ライブラリとの使い分けとハマりどころを並べた早見表。">
+<meta name="memo:tags" content="Go">
+<meta name="memo:date" content="2026-12-12">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap">
+<style>
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --fg: #1c2230;
+  --fg-2: #5a6376;
+  --line: #dde1e8;
+  --accent: #0077b6; /* 実際の色は memo.config.json の branding で決まり、memo:head が上書きする */
+  --chip: #eceff4;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0a0e14;
+    --surface: #111823;
+    --fg: #cdd9e5;
+    --fg-2: #7d8b9d;
+    --line: #1e2d3d;
+    --accent: #00d4ff;
+    --chip: #18222f;
+  }
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: 'Noto Sans JP', system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.7;
+  padding: 40px 16px 72px;
+}
+.wrap { max-width: 880px; margin: 0 auto; }
+h1 {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: clamp(1.2rem, 4vw, 1.6rem);
+  color: var(--accent);
+  letter-spacing: 0.06em;
+}
+.subtitle { color: var(--fg-2); font-size: 0.85rem; margin: 4px 0 28px; }
+h2 {
+  font-size: 1.1rem;
+  margin: 36px 0 12px;
+  padding-left: 10px;
+  border-left: 3px solid var(--accent);
+}
+h3 { font-size: 0.95rem; margin: 18px 0 6px; }
+p { margin: 8px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 1.4em; margin: 8px 0; }
+li { margin: 2px 0; }
+code {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: max(0.85em, 0.68rem);
+  background: var(--chip);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+pre {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.8rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  overflow-x: auto;
+  margin: 8px 0;
+}
+pre code { background: none; padding: 0; font-size: inherit; }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px 18px;
+}
+
+/* パッケージの図 */
+.pkgs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 10px 0; }
+.pkg { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; min-width: 0; }
+.pkg .name { font: 700 0.9rem 'JetBrains Mono', ui-monospace, monospace; display: block; }
+.pkg .path { font: 500 0.72rem 'JetBrains Mono', ui-monospace, monospace; color: var(--fg-2); display: block; word-break: break-all; margin-bottom: 4px; }
+.pkg p { font-size: 0.85rem; margin: 4px 0 0; }
+@media (max-width: 600px) { .pkgs { grid-template-columns: 1fr; } }
+
+/* 表 */
+table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+th { background: var(--chip); font-weight: 600; white-space: nowrap; }
+td:first-child { white-space: nowrap; }
+td code { word-break: break-word; }
+@media (max-width: 600px) {
+  .stack table, .stack tbody { display: block; }
+  .stack thead { display: none; }
+  .stack tr { display: block; border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; padding: 8px 12px; background: var(--surface); }
+  .stack td { display: block; border: none; padding: 1px 0; white-space: normal; }
+  .stack td[data-l]::before { content: attr(data-l) '：'; color: var(--fg-2); font-size: 0.78rem; }
+  .stack td:first-child code { font-weight: 700; }
+}
+
+/* タブと絞り込み */
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.tab {
+  border: 1px solid var(--line);
+  background: var(--chip);
+  color: var(--fg-2);
+  border-radius: 999px;
+  padding: 5px 14px;
+  font: 600 0.78rem 'JetBrains Mono', ui-monospace, monospace;
+  cursor: pointer;
+}
+.tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.panel[hidden] { display: none; }
+.panel.card { padding: 6px 10px; }
+.filter { width: 100%; margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface); color: var(--fg); font: inherit; font-size: 0.85rem; }
+.filter:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.empty-hit[hidden], .stack tr[hidden] { display: none; }
+
+footer#memo-backlink {
+  margin-top: 40px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  text-align: center;
+}
+footer#memo-backlink a {
+  display: inline-block;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg-2);
+  font: 600 12px/1.4 'JetBrains Mono', ui-monospace, monospace;
+  letter-spacing: .08em;
+  text-decoration: none;
+}
+footer#memo-backlink a:hover { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>samber/lo 使い方</h1>
+  <p class="subtitle">Lodash 風の Go ユーティリティ。スライス・マップ・チャネルを 1 行で処理する関数の早見表（v1 系）</p>
+
+  <div class="card summary">
+    <strong>ざっくり言うと</strong>
+    <ul>
+      <li><code>lo</code> はジェネリクス（Go 1.18+）で書かれた汎用関数集で、<code>Filter</code>・<code>Map</code>・<code>GroupBy</code> などを型安全に呼べる。</li>
+      <li>コールバックは <code>func(item, index)</code> の形が基本で、元のスライスは変えずに新しいスライスやマップを返す。</li>
+      <li><code>slices</code>・<code>maps</code> で足りる所は標準を使い、集計・変換・<code>Must</code> などが欲しい所で <code>lo</code> を足す。</li>
+    </ul>
+  </div>
+
+  <h2 id="install">インストールと import</h2>
+<pre><code>go get github.com/samber/lo@v1</code></pre>
+<pre><code>import (
+    "github.com/samber/lo"
+    // goroutine で並列に回す版
+    lop "github.com/samber/lo/parallel"
+    // 元のスライスを書き換える版
+    lom "github.com/samber/lo/mutable"
+    // iter.Seq（Go 1.23+）向けの版
+    loi "github.com/samber/lo/it"
+)
+
+names := lo.Uniq([]string{"Samuel", "John", "Samuel"})
+// []string{"Samuel", "John"}</code></pre>
+  <p>v1 は SemVer に従い、v2.0.0 までは公開 API を壊さない（<code>exp/</code> 以下の実験的なパッケージは例外）。</p>
+
+  <h3>4 つのパッケージの使い分け</h3>
+  <div class="pkgs">
+    <div class="pkg">
+      <span class="name">lo</span><span class="path">github.com/samber/lo</span>
+      <p>本体。入力を変えず、新しいスライス・マップを返す。迷ったらこれ。</p>
+    </div>
+    <div class="pkg">
+      <span class="name">lop（parallel）</span><span class="path">github.com/samber/lo/parallel</span>
+      <p><code>Map</code>・<code>ForEach</code>・<code>Times</code>・<code>GroupBy</code>・<code>PartitionBy</code> を要素ごとの goroutine で実行。<code>Map</code> の結果の順番は入力どおり。</p>
+    </div>
+    <div class="pkg">
+      <span class="name">lom（mutable）</span><span class="path">github.com/samber/lo/mutable</span>
+      <p><code>Filter</code>・<code>Map</code>（添字付きは <code>FilterI</code>・<code>MapI</code>）・<code>Shuffle</code>・<code>Reverse</code> をその場で書き換える。コピーを作らない。</p>
+    </div>
+    <div class="pkg">
+      <span class="name">loi（it）</span><span class="path">github.com/samber/lo/it</span>
+      <p><code>iter.Seq</code> を受けて <code>iter.Seq</code> を返す遅延版。Go 1.23 以上でだけビルドされる。</p>
+    </div>
+  </div>
+
+  <h2 id="ref">関数の早見表</h2>
+  <p class="note">よく使うものだけ。<code>lo.XxxErr</code>（コールバックが error を返せる版）や <code>XxxBy</code>（比較・キーを関数で渡す版）がある関数も多い。全体は公式ドキュメントを参照。</p>
+  <input class="filter" id="filter" type="search" placeholder="絞り込み（例: map, 重複, ポインタ）… 全タブから探す" aria-label="関数を絞り込む">
+  <p class="note empty-hit" id="empty-hit" hidden>該当する関数がありません。</p>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-panel="t-slice">スライス</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="t-map">マップ</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="t-find">検索・集合</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="t-type">条件・型</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="t-err">エラー</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="t-conc">並行・チャネル</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="t-misc">数値・文字列・タプル</button>
+  </div>
+
+  <div class="panel card table-wrap stack" id="t-slice">
+    <table>
+      <thead><tr><th>関数</th><th>やること</th><th>例・結果</th></tr></thead>
+      <tbody>
+        <tr><td data-l="関数"><code>Filter</code></td><td data-l="やること">条件に合う要素だけ残す</td><td data-l="例"><code>lo.Filter(xs, func(x int, _ int) bool { return x%2 == 0 })</code></td></tr>
+        <tr><td data-l="関数"><code>Reject</code></td><td data-l="やること">Filter の逆（条件に合う要素を捨てる）</td><td data-l="例"><code>lo.Reject(xs, func(x int, _ int) bool { return x &lt; 0 })</code></td></tr>
+        <tr><td data-l="関数"><code>Map</code></td><td data-l="やること">各要素を別の型に変換</td><td data-l="例"><code>lo.Map(ids, func(id int64, _ int) string { return strconv.FormatInt(id, 10) })</code></td></tr>
+        <tr><td data-l="関数"><code>MapErr</code></td><td data-l="やること">変換が error を返せる版。最初の error で止まる</td><td data-l="例"><code>out, err := lo.MapErr(xs, func(x int, _ int) (string, error) { … })</code></td></tr>
+        <tr><td data-l="関数"><code>FilterMap</code></td><td data-l="やること">変換しつつ、<code>false</code> を返した要素は捨てる</td><td data-l="例"><code>func(x T, _ int) (R, bool)</code> を渡す</td></tr>
+        <tr><td data-l="関数"><code>FlatMap</code></td><td data-l="やること">各要素をスライスに変換して平らにつなぐ</td><td data-l="例"><code>func(x T, _ int) []R</code> を渡す（<code>nil</code> なら何も足さない）</td></tr>
+        <tr><td data-l="関数"><code>Reduce</code></td><td data-l="やること">畳み込み。第 3 引数が初期値</td><td data-l="例"><code>lo.Reduce(xs, func(acc, x, _ int) int { return acc + x }, 0)</code></td></tr>
+        <tr><td data-l="関数"><code>ForEach</code> / <code>ForEachWhile</code></td><td data-l="やること">各要素に処理。While は <code>false</code> を返すと止まる</td><td data-l="例"><code>lo.ForEach(xs, func(x T, i int) { … })</code></td></tr>
+        <tr><td data-l="関数"><code>Times</code></td><td data-l="やること">0〜n-1 の添字で n 個作る</td><td data-l="例"><code>lo.Times(3, func(i int) string { return fmt.Sprint(i) })</code> → <code>["0" "1" "2"]</code></td></tr>
+        <tr><td data-l="関数"><code>Uniq</code> / <code>UniqBy</code></td><td data-l="やること">重複を除く。最初に出た順を保つ</td><td data-l="例"><code>lo.UniqBy(users, func(u User) string { return u.Email })</code></td></tr>
+        <tr><td data-l="関数"><code>UniqMap</code></td><td data-l="やること">変換してから重複を除く</td><td data-l="例"><code>lo.UniqMap(users, func(u User, _ int) string { return u.Team })</code></td></tr>
+        <tr><td data-l="関数"><code>GroupBy</code></td><td data-l="やること">キーごとにまとめる → <code>map[K][]T</code></td><td data-l="例"><code>lo.GroupBy(users, func(u User) string { return u.Team })</code></td></tr>
+        <tr><td data-l="関数"><code>PartitionBy</code></td><td data-l="やること">キーごとに分ける → <code>[][]T</code>（出てきた順）</td><td data-l="例"><code>lo.PartitionBy(xs, func(x int) bool { return x &gt; 0 })</code></td></tr>
+        <tr><td data-l="関数"><code>KeyBy</code></td><td data-l="やること">キー → 要素のマップを作る（キーが重なると後勝ち）</td><td data-l="例"><code>lo.KeyBy(users, func(u User) int { return u.ID })</code> → <code>map[int]User</code></td></tr>
+        <tr><td data-l="関数"><code>SliceToMap</code>（別名 <code>Associate</code>）</td><td data-l="やること">要素からキーと値を作ってマップにする</td><td data-l="例"><code>lo.SliceToMap(users, func(u User) (int, string) { return u.ID, u.Name })</code></td></tr>
+        <tr><td data-l="関数"><code>Keyify</code></td><td data-l="やること">集合（<code>map[T]struct{}</code>）にする</td><td data-l="例"><code>set := lo.Keyify(ids)</code></td></tr>
+        <tr><td data-l="関数"><code>Chunk</code></td><td data-l="やること">n 個ずつに分割。最後は余り</td><td data-l="例"><code>lo.Chunk([]int{1, 2, 3, 4, 5}, 2)</code> → <code>[[1 2] [3 4] [5]]</code>（n ≤ 0 は panic）</td></tr>
+        <tr><td data-l="関数"><code>Window</code> / <code>Sliding</code></td><td data-l="やること">幅 n の窓をずらして切り出す（Sliding は step を指定）</td><td data-l="例"><code>lo.Sliding(xs, 3, 1)</code></td></tr>
+        <tr><td data-l="関数"><code>Flatten</code> / <code>Concat</code></td><td data-l="やること">二重スライスを平らに／複数のスライスをつなぐ</td><td data-l="例"><code>lo.Flatten([][]int{{1}, {2, 3}})</code> → <code>[1 2 3]</code></td></tr>
+        <tr><td data-l="関数"><code>Compact</code></td><td data-l="やること">ゼロ値（<code>""</code>・<code>0</code>・<code>nil</code>）を除く</td><td data-l="例"><code>lo.Compact([]string{"a", "", "b"})</code> → <code>["a" "b"]</code></td></tr>
+        <tr><td data-l="関数"><code>Take</code> / <code>Drop</code></td><td data-l="やること">先頭 n 個を取る／捨てる。<code>TakeWhile</code>・<code>DropWhile</code>・<code>DropRight</code> もある</td><td data-l="例"><code>lo.Drop(xs, 2)</code></td></tr>
+        <tr><td data-l="関数"><code>Count</code> / <code>CountBy</code> / <code>CountValues</code></td><td data-l="やること">値の個数／条件に合う個数／値ごとの個数のマップ</td><td data-l="例"><code>lo.CountValues([]string{"a", "b", "a"})</code> → <code>map[a:2 b:1]</code></td></tr>
+        <tr><td data-l="関数"><code>Splice</code></td><td data-l="やること">位置 i に要素を差し込んだ新しいスライス</td><td data-l="例"><code>lo.Splice([]string{"a", "d"}, 1, "b", "c")</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="panel card table-wrap stack" id="t-map" hidden>
+    <table>
+      <thead><tr><th>関数</th><th>やること</th><th>例・結果</th></tr></thead>
+      <tbody>
+        <tr><td data-l="関数"><code>Keys</code> / <code>Values</code></td><td data-l="やること">キー・値をスライスで取る（順番は不定）。複数のマップを渡せる</td><td data-l="例"><code>lo.Keys(m1, m2)</code>。重複を除くなら <code>UniqKeys</code>・<code>UniqValues</code></td></tr>
+        <tr><td data-l="関数"><code>HasKey</code></td><td data-l="やること">キーがあるか</td><td data-l="例"><code>lo.HasKey(m, "id")</code></td></tr>
+        <tr><td data-l="関数"><code>ValueOr</code></td><td data-l="やること">キーが無ければ既定値</td><td data-l="例"><code>lo.ValueOr(m, "port", 8080)</code></td></tr>
+        <tr><td data-l="関数"><code>PickBy</code> / <code>OmitBy</code></td><td data-l="やること">条件に合うキーだけ残す／除く</td><td data-l="例"><code>lo.PickBy(m, func(k string, v int) bool { return v &gt; 0 })</code></td></tr>
+        <tr><td data-l="関数"><code>PickByKeys</code> / <code>OmitByKeys</code></td><td data-l="やること">指定したキーだけ残す／除く</td><td data-l="例"><code>lo.OmitByKeys(m, []string{"password"})</code></td></tr>
+        <tr><td data-l="関数"><code>MapValues</code></td><td data-l="やること">値を変換（キーはそのまま）</td><td data-l="例"><code>lo.MapValues(m, func(v int, k string) string { … })</code></td></tr>
+        <tr><td data-l="関数"><code>MapKeys</code></td><td data-l="やること">キーを変換（値はそのまま）</td><td data-l="例"><code>lo.MapKeys(m, func(v int, k string) string { return strings.ToUpper(k) })</code></td></tr>
+        <tr><td data-l="関数"><code>MapEntries</code></td><td data-l="やること">キーと値を両方変換</td><td data-l="例"><code>func(k K, v V) (K2, V2)</code> を渡す</td></tr>
+        <tr><td data-l="関数"><code>MapToSlice</code></td><td data-l="やること">マップからスライスを作る（順番は不定）</td><td data-l="例"><code>lo.MapToSlice(m, func(k string, v int) string { return k + "=" + strconv.Itoa(v) })</code></td></tr>
+        <tr><td data-l="関数"><code>FilterKeys</code> / <code>FilterValues</code></td><td data-l="やること">条件に合うキー／値をスライスで取る</td><td data-l="例"><code>func(k K, v V) bool</code> を渡す</td></tr>
+        <tr><td data-l="関数"><code>Entries</code> / <code>FromEntries</code></td><td data-l="やること"><code>[]lo.Entry[K, V]</code>（<code>Key</code>・<code>Value</code>）と相互変換。別名 <code>ToPairs</code>・<code>FromPairs</code></td><td data-l="例"><code>lo.FromEntries(lo.Entries(m))</code></td></tr>
+        <tr><td data-l="関数"><code>Invert</code></td><td data-l="やること">キーと値を入れ替える</td><td data-l="例"><code>lo.Invert(map[string]int{"a": 1})</code> → <code>map[1:a]</code></td></tr>
+        <tr><td data-l="関数"><code>Assign</code></td><td data-l="やること">マップを左から順にマージした新しいマップ（同じキーは後の値で上書き）</td><td data-l="例"><code>lo.Assign(defaults, overrides)</code></td></tr>
+        <tr><td data-l="関数"><code>ChunkEntries</code></td><td data-l="やること">n 件ずつの小さなマップに分ける</td><td data-l="例"><code>lo.ChunkEntries(m, 100)</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="panel card table-wrap stack" id="t-find" hidden>
+    <table>
+      <thead><tr><th>関数</th><th>やること</th><th>例・結果</th></tr></thead>
+      <tbody>
+        <tr><td data-l="関数"><code>Contains</code> / <code>ContainsBy</code></td><td data-l="やること">要素を含むか／条件に合う要素があるか</td><td data-l="例"><code>lo.ContainsBy(users, func(u User) bool { return u.Admin })</code></td></tr>
+        <tr><td data-l="関数"><code>Find</code></td><td data-l="やること">最初に条件に合う要素 → <code>(T, bool)</code></td><td data-l="例"><code>u, ok := lo.Find(users, func(u User) bool { return u.ID == id })</code></td></tr>
+        <tr><td data-l="関数"><code>FindOrElse</code></td><td data-l="やること">見つからなければ既定値（第 2 引数）</td><td data-l="例"><code>lo.FindOrElse(xs, -1, func(x int) bool { return x &gt; 10 })</code></td></tr>
+        <tr><td data-l="関数"><code>IndexOf</code> / <code>LastIndexOf</code></td><td data-l="やること">位置を返す。無ければ <code>-1</code></td><td data-l="例"><code>lo.IndexOf(xs, 3)</code></td></tr>
+        <tr><td data-l="関数"><code>First</code> / <code>Last</code></td><td data-l="やること">先頭・末尾 → <code>(T, bool)</code>。<code>FirstOr</code>・<code>FirstOrEmpty</code> もある</td><td data-l="例"><code>lo.FirstOr(xs, 0)</code></td></tr>
+        <tr><td data-l="関数"><code>Nth</code></td><td data-l="やること">n 番目 → <code>(T, error)</code>。負の数は末尾から</td><td data-l="例"><code>lo.Nth(xs, -1)</code> は最後の要素</td></tr>
+        <tr><td data-l="関数"><code>Min</code> / <code>Max</code></td><td data-l="やること">最小・最大。空なら<b>ゼロ値</b>（panic しない）</td><td data-l="例"><code>lo.Max([]int{})</code> → <code>0</code></td></tr>
+        <tr><td data-l="関数"><code>MinBy</code> / <code>MaxBy</code></td><td data-l="やること">比較関数で最小・最大</td><td data-l="例"><code>lo.MaxBy(users, func(a, b User) bool { return a.Age &gt; b.Age })</code></td></tr>
+        <tr><td data-l="関数"><code>Earliest</code> / <code>Latest</code></td><td data-l="やること"><code>time.Time</code> の最も早い・遅いもの</td><td data-l="例"><code>lo.Latest(t1, t2, t3)</code></td></tr>
+        <tr><td data-l="関数"><code>Sample</code> / <code>Samples</code></td><td data-l="やること">ランダムに 1 個／n 個選ぶ</td><td data-l="例"><code>lo.Samples(xs, 3)</code></td></tr>
+        <tr><td data-l="関数"><code>Every</code> / <code>Some</code> / <code>None</code></td><td data-l="やること">subset の要素が全部／どれか／どれも含まれるか</td><td data-l="例"><code>lo.Every(granted, required)</code>。条件関数版は <code>EveryBy</code> など</td></tr>
+        <tr><td data-l="関数"><code>Intersect</code> / <code>Union</code></td><td data-l="やること">積集合／和集合（重複なし）</td><td data-l="例"><code>lo.Union(a, b, c)</code></td></tr>
+        <tr><td data-l="関数"><code>Difference</code></td><td data-l="やること">差集合を<b>2 つ</b>返す（a だけにある, b だけにある）</td><td data-l="例"><code>onlyA, onlyB := lo.Difference(a, b)</code></td></tr>
+        <tr><td data-l="関数"><code>Without</code></td><td data-l="やること">指定した値を除く</td><td data-l="例"><code>lo.Without(xs, 0, -1)</code></td></tr>
+        <tr><td data-l="関数"><code>FindDuplicates</code> / <code>FindUniques</code></td><td data-l="やること">重複している値／1 回だけ出る値</td><td data-l="例"><code>lo.FindDuplicates([]int{1, 2, 2, 3, 3})</code> → <code>[2 3]</code></td></tr>
+        <tr><td data-l="関数"><code>ElementsMatch</code></td><td data-l="やること">順番を無視して同じ要素（個数も同じ）か</td><td data-l="例"><code>lo.ElementsMatch([]int{1, 2}, []int{2, 1})</code> → <code>true</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="panel card table-wrap stack" id="t-type" hidden>
+    <table>
+      <thead><tr><th>関数</th><th>やること</th><th>例・結果</th></tr></thead>
+      <tbody>
+        <tr><td data-l="関数"><code>Ternary</code></td><td data-l="やること">1 行の三項演算。<b>両方の引数が先に評価される</b></td><td data-l="例"><code>lo.Ternary(ok, "yes", "no")</code></td></tr>
+        <tr><td data-l="関数"><code>TernaryF</code></td><td data-l="やること">関数を渡し、選ばれた方だけ実行する</td><td data-l="例"><code>lo.TernaryF(p != nil, func() string { return p.Name }, func() string { return "" })</code></td></tr>
+        <tr><td data-l="関数"><code>If</code> / <code>ElseIf</code> / <code>Else</code></td><td data-l="やること">メソッドチェーンの if。関数版は <code>IfF</code> など</td><td data-l="例"><code>lo.If(a, 1).ElseIf(b, 2).Else(3)</code></td></tr>
+        <tr><td data-l="関数"><code>Switch</code> / <code>Case</code> / <code>Default</code></td><td data-l="やること">メソッドチェーンの switch</td><td data-l="例"><code>lo.Switch[int, string](n).Case(1, "one").Default("many")</code></td></tr>
+        <tr><td data-l="関数"><code>ToPtr</code></td><td data-l="やること">値のポインタを作る（リテラルにも使える）</td><td data-l="例"><code>Name: lo.ToPtr("alice")</code></td></tr>
+        <tr><td data-l="関数"><code>FromPtr</code> / <code>FromPtrOr</code></td><td data-l="やること">ポインタの中身。<code>nil</code> ならゼロ値／既定値</td><td data-l="例"><code>lo.FromPtrOr(req.Limit, 20)</code></td></tr>
+        <tr><td data-l="関数"><code>EmptyableToPtr</code></td><td data-l="やること">ゼロ値なら <code>nil</code>、それ以外はポインタ</td><td data-l="例"><code>lo.EmptyableToPtr("")</code> → <code>nil</code></td></tr>
+        <tr><td data-l="関数"><code>ToSlicePtr</code> / <code>FromSlicePtr</code></td><td data-l="やること"><code>[]T</code> と <code>[]*T</code> を相互変換</td><td data-l="例"><code>lo.ToSlicePtr(xs)</code></td></tr>
+        <tr><td data-l="関数"><code>Coalesce</code> / <code>CoalesceOrEmpty</code></td><td data-l="やること">最初のゼロ値でない値</td><td data-l="例"><code>lo.CoalesceOrEmpty(nick, name, "anonymous")</code></td></tr>
+        <tr><td data-l="関数"><code>Empty</code> / <code>IsEmpty</code> / <code>IsNotEmpty</code></td><td data-l="やること">型のゼロ値／ゼロ値かどうか</td><td data-l="例"><code>lo.Empty[time.Time]()</code></td></tr>
+        <tr><td data-l="関数"><code>IsNil</code></td><td data-l="やること">中身が nil の interface も含めて nil か判定</td><td data-l="例"><code>var p *T; var x any = p; lo.IsNil(x)</code> → <code>true</code></td></tr>
+        <tr><td data-l="関数"><code>ToAnySlice</code> / <code>FromAnySlice</code></td><td data-l="やること"><code>[]T</code> と <code>[]any</code> を相互変換</td><td data-l="例"><code>args := lo.ToAnySlice(ids)</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="panel card table-wrap stack" id="t-err" hidden>
+    <table>
+      <thead><tr><th>関数</th><th>やること</th><th>例・結果</th></tr></thead>
+      <tbody>
+        <tr><td data-l="関数"><code>Must</code></td><td data-l="やること">error が非 nil（または bool が <code>false</code>）なら panic、そうでなければ値を返す</td><td data-l="例"><code>t := lo.Must(time.Parse(time.DateOnly, "2026-12-12"))</code></td></tr>
+        <tr><td data-l="関数"><code>Must0</code>〜<code>Must6</code></td><td data-l="やること">戻り値が 0〜6 個＋error の関数用</td><td data-l="例"><code>lo.Must0(os.Remove(path))</code>、<code>a, b := lo.Must2(f())</code></td></tr>
+        <tr><td data-l="関数"><code>Try</code></td><td data-l="やること">error を返すか panic したら <code>false</code></td><td data-l="例"><code>ok := lo.Try(func() error { return doSomething() })</code></td></tr>
+        <tr><td data-l="関数"><code>TryOr</code></td><td data-l="やること">失敗したら既定値 → <code>(値, ok)</code></td><td data-l="例"><code>v, ok := lo.TryOr(func() (int, error) { return strconv.Atoi(s) }, 0)</code></td></tr>
+        <tr><td data-l="関数"><code>TryCatch</code> / <code>TryWithErrorValue</code></td><td data-l="やること">失敗時に catch を呼ぶ／panic に渡された値も受け取る</td><td data-l="例"><code>lo.TryCatch(f, func() { log.Println("failed") })</code></td></tr>
+        <tr><td data-l="関数"><code>Validate</code></td><td data-l="やること">条件が <code>false</code> なら書式付きの error を作る</td><td data-l="例"><code>err := lo.Validate(len(s) &gt; 0, "empty: %q", name)</code></td></tr>
+        <tr><td data-l="関数"><code>ErrorsAs</code></td><td data-l="やること"><code>errors.As</code> を型引数で 1 行に</td><td data-l="例"><code>pe, ok := lo.ErrorsAs[*fs.PathError](err)</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="panel card table-wrap stack" id="t-conc" hidden>
+    <table>
+      <thead><tr><th>関数</th><th>やること</th><th>例・結果</th></tr></thead>
+      <tbody>
+        <tr><td data-l="関数"><code>Attempt</code></td><td data-l="やること">成功するまで最大 n 回やり直す → <code>(回数, error)</code>。n &lt; 1 なら成功するまで続ける</td><td data-l="例"><code>n, err := lo.Attempt(5, func(i int) error { return call() })</code></td></tr>
+        <tr><td data-l="関数"><code>AttemptWithDelay</code></td><td data-l="やること">やり直しの間に待ち時間を入れる</td><td data-l="例"><code>lo.AttemptWithDelay(5, time.Second, func(i int, d time.Duration) error { … })</code></td></tr>
+        <tr><td data-l="関数"><code>NewDebounce</code></td><td data-l="やること">呼び出しが止んでから d 後に 1 回だけ実行 → <code>(debounce, cancel)</code></td><td data-l="例"><code>debounce, cancel := lo.NewDebounce(100*time.Millisecond, save)</code></td></tr>
+        <tr><td data-l="関数"><code>NewThrottle</code></td><td data-l="やること">間隔ごとに最大 1 回だけ実行 → <code>(throttle, reset)</code></td><td data-l="例"><code>throttle, reset := lo.NewThrottle(time.Second, flush)</code></td></tr>
+        <tr><td data-l="関数"><code>Synchronize</code></td><td data-l="やること">Mutex で囲んで実行</td><td data-l="例"><code>s := lo.Synchronize(); s.Do(func() { count++ })</code></td></tr>
+        <tr><td data-l="関数"><code>Async</code></td><td data-l="やること">goroutine で実行し、結果をチャネルで受け取る</td><td data-l="例"><code>ch := lo.Async(func() int { return heavy() }); v := &lt;-ch</code></td></tr>
+        <tr><td data-l="関数"><code>WaitFor</code></td><td data-l="やること">条件が真になるまで一定間隔で確かめる（タイムアウトあり）</td><td data-l="例"><code>_, _, ok := lo.WaitFor(ready, 5*time.Second, 100*time.Millisecond)</code></td></tr>
+        <tr><td data-l="関数"><code>SliceToChannel</code> / <code>ChannelToSlice</code></td><td data-l="やること">スライスとチャネルを相互変換</td><td data-l="例"><code>ch := lo.SliceToChannel(10, xs)</code></td></tr>
+        <tr><td data-l="関数"><code>Buffer</code> / <code>BufferWithTimeout</code></td><td data-l="やること">チャネルから最大 n 件まとめて読む（バッチ処理）</td><td data-l="例"><code>items, n, _, ok := lo.Buffer(ch, 100)</code></td></tr>
+        <tr><td data-l="関数"><code>FanIn</code> / <code>FanOut</code></td><td data-l="やること">複数チャネルを 1 本に合流／1 本を複数に複製</td><td data-l="例"><code>all := lo.FanIn(10, ch1, ch2)</code></td></tr>
+        <tr><td data-l="関数"><code>Duration</code> / <code>Duration1</code>〜</td><td data-l="やること">関数の実行時間を測る</td><td data-l="例"><code>v, d := lo.Duration1(func() int { return heavy() })</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="panel card table-wrap stack" id="t-misc" hidden>
+    <table>
+      <thead><tr><th>関数</th><th>やること</th><th>例・結果</th></tr></thead>
+      <tbody>
+        <tr><td data-l="関数"><code>Range</code> / <code>RangeFrom</code> / <code>RangeWithSteps</code></td><td data-l="やること">連番のスライス</td><td data-l="例"><code>lo.Range(4)</code> → <code>[0 1 2 3]</code>、<code>lo.RangeWithSteps(0, 10, 5)</code> → <code>[0 5]</code></td></tr>
+        <tr><td data-l="関数"><code>Sum</code> / <code>SumBy</code> / <code>Mean</code></td><td data-l="やること">合計・平均</td><td data-l="例"><code>lo.SumBy(items, func(i Item) int { return i.Price })</code></td></tr>
+        <tr><td data-l="関数"><code>Clamp</code></td><td data-l="やること">範囲に収める</td><td data-l="例"><code>lo.Clamp(n, 1, 100)</code></td></tr>
+        <tr><td data-l="関数"><code>Mode</code></td><td data-l="やること">最頻値（複数あれば全部）</td><td data-l="例"><code>lo.Mode([]int{1, 2, 2, 3})</code> → <code>[2]</code></td></tr>
+        <tr><td data-l="関数"><code>CamelCase</code> / <code>PascalCase</code> / <code>SnakeCase</code> / <code>KebabCase</code></td><td data-l="やること">命名規則の変換</td><td data-l="例"><code>lo.SnakeCase("HelloWorld")</code> → <code>"hello_world"</code></td></tr>
+        <tr><td data-l="関数"><code>Words</code> / <code>Capitalize</code></td><td data-l="やること">単語に分ける／各単語の先頭を大文字、残りを小文字にする</td><td data-l="例"><code>lo.Words("helloWorld")</code> → <code>["hello" "World"]</code>、<code>lo.Capitalize("heLLO")</code> → <code>"Hello"</code></td></tr>
+        <tr><td data-l="関数"><code>Substring</code></td><td data-l="やること">位置と長さで切り出す（負の位置は末尾から）</td><td data-l="例"><code>lo.Substring("hello", 1, 3)</code> → <code>"ell"</code></td></tr>
+        <tr><td data-l="関数"><code>Ellipsis</code></td><td data-l="やること"><code>...</code> を含めて指定の長さに切り詰める</td><td data-l="例"><code>lo.Ellipsis("Lorem Ipsum", 5)</code> → <code>"Lo..."</code></td></tr>
+        <tr><td data-l="関数"><code>RuneLength</code> / <code>ChunkString</code></td><td data-l="やること">文字数（rune 数）／n 文字ずつに分割</td><td data-l="例"><code>lo.RuneLength("日本語")</code> → <code>3</code></td></tr>
+        <tr><td data-l="関数"><code>RandomString</code></td><td data-l="やること">文字集合から n 文字のランダム文字列（暗号用途には使わない）</td><td data-l="例"><code>lo.RandomString(8, lo.AlphanumericCharset)</code></td></tr>
+        <tr><td data-l="関数"><code>T2</code>〜<code>T9</code> / <code>Unpack2</code>〜</td><td data-l="やること">タプル（<code>Tuple2{A, B}</code>）を作る／ばらす</td><td data-l="例"><code>t := lo.T2("a", 1); s, n := lo.Unpack2(t)</code></td></tr>
+        <tr><td data-l="関数"><code>Zip2</code>〜 / <code>Unzip2</code>〜</td><td data-l="やること">複数のスライスをタプルのスライスに束ねる／戻す</td><td data-l="例"><code>lo.Zip2(names, ages)</code> → <code>[]lo.Tuple2[string, int]</code></td></tr>
+        <tr><td data-l="関数"><code>Partial</code> / <code>Partial2</code>〜</td><td data-l="やること">先頭の引数を固定した関数を作る</td><td data-l="例"><code>add5 := lo.Partial(add, 5)</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="callback">コールバックの形（パッケージで違う）</h2>
+  <p>同じ名前の関数でも、パッケージによって渡す関数の引数と戻り値が違う。コンパイルエラーになったらまずここを見る。</p>
+  <div class="table-wrap stack">
+    <table>
+      <thead><tr><th>呼び方</th><th>渡す関数</th><th>戻り値</th></tr></thead>
+      <tbody>
+        <tr><td data-l="呼び方"><code>lo.Map(xs, f)</code></td><td data-l="渡す関数"><code>func(item T, index int) R</code>（添字あり）</td><td data-l="戻り値">新しい <code>[]R</code></td></tr>
+        <tr><td data-l="呼び方"><code>lo.Filter(xs, f)</code></td><td data-l="渡す関数"><code>func(item T, index int) bool</code></td><td data-l="戻り値">新しいスライス</td></tr>
+        <tr><td data-l="呼び方"><code>lo.UniqBy</code>・<code>GroupBy</code>・<code>KeyBy</code>・<code>Find</code></td><td data-l="渡す関数"><code>func(item T) K</code>（添字なし）</td><td data-l="戻り値">関数ごと</td></tr>
+        <tr><td data-l="呼び方"><code>lo.MapValues</code>・<code>MapKeys</code></td><td data-l="渡す関数"><code>func(value V, key K) R</code>（<b>値が先</b>）</td><td data-l="戻り値">新しいマップ</td></tr>
+        <tr><td data-l="呼び方"><code>lo.PickBy</code>・<code>MapToSlice</code>・<code>MapEntries</code></td><td data-l="渡す関数"><code>func(key K, value V) …</code>（キーが先）</td><td data-l="戻り値">新しいマップ・スライス</td></tr>
+        <tr><td data-l="呼び方"><code>lop.Map(xs, f)</code></td><td data-l="渡す関数"><code>lo.Map</code> と同じ。要素ごとに goroutine</td><td data-l="戻り値">新しい <code>[]R</code>（順番は入力どおり）</td></tr>
+        <tr><td data-l="呼び方"><code>lom.Map(xs, f)</code></td><td data-l="渡す関数"><code>func(item T) T</code>（同じ型だけ。添字付きは <code>MapI</code>）</td><td data-l="戻り値">なし（xs を書き換える）</td></tr>
+        <tr><td data-l="呼び方"><code>lom.Filter(xs, f)</code></td><td data-l="渡す関数"><code>func(item T) bool</code></td><td data-l="戻り値">短くなったスライス（<b>代入し直す</b>）</td></tr>
+        <tr><td data-l="呼び方"><code>loi.Map(seq, f)</code></td><td data-l="渡す関数"><code>func(item T) R</code>（添字付きは <code>MapI</code>）</td><td data-l="戻り値"><code>iter.Seq[R]</code>（遅延評価）</td></tr>
+      </tbody>
+    </table>
+  </div>
+<pre><code>// 添字を使わないときは _ で受ける
+evens := lo.Filter(xs, func(x int, _ int) bool {
+    return x%2 == 0
+})
+
+// lom.Filter は元の配列を上書きする。
+// 戻り値を代入し直さないと xs の長さは変わらない
+xs = lom.Filter(xs, func(x int) bool {
+    return x%2 == 0
+})</code></pre>
+
+  <h2 id="stdlib">標準ライブラリとの使い分け</h2>
+  <p>Go 1.21 以降は <code>slices</code>・<code>maps</code> と組み込みの <code>min</code>・<code>max</code> で済む処理が増えた。依存を増やしたくない所では標準を先に検討する。</p>
+  <div class="table-wrap stack">
+    <table>
+      <thead><tr><th>やりたいこと</th><th>標準ライブラリ</th><th>lo</th></tr></thead>
+      <tbody>
+        <tr><td data-l="やりたいこと">含むか・位置</td><td data-l="標準"><code>slices.Contains</code>・<code>slices.Index</code></td><td data-l="lo"><code>lo.Contains</code>・<code>lo.IndexOf</code>（同等）</td></tr>
+        <tr><td data-l="やりたいこと">最大・最小</td><td data-l="標準"><code>slices.Max</code>（空なら panic）・組み込みの <code>max(a, b)</code></td><td data-l="lo"><code>lo.Max</code>（空ならゼロ値）</td></tr>
+        <tr><td data-l="やりたいこと">重複を除く</td><td data-l="標準"><code>slices.Sort</code> ＋ <code>slices.Compact</code>（隣り合う重複だけ除く）</td><td data-l="lo"><code>lo.Uniq</code>（順番を保って全部除く）</td></tr>
+        <tr><td data-l="やりたいこと">キー一覧</td><td data-l="標準"><code>slices.Collect(maps.Keys(m))</code>（Go 1.23+）</td><td data-l="lo"><code>lo.Keys(m)</code></td></tr>
+        <tr><td data-l="やりたいこと">分割</td><td data-l="標準"><code>slices.Chunk</code>（Go 1.23+、<code>iter.Seq</code> を返す）</td><td data-l="lo"><code>lo.Chunk</code>（<code>[][]T</code> を返す）</td></tr>
+        <tr><td data-l="やりたいこと">逆順</td><td data-l="標準"><code>slices.Reverse</code>（その場で書き換え）</td><td data-l="lo"><code>lom.Reverse</code>（同じ。<code>lo.Reverse</code> は非推奨）</td></tr>
+        <tr><td data-l="やりたいこと">Map・Filter・GroupBy・Reduce</td><td data-l="標準">無い（for 文で書く）</td><td data-l="lo"><code>lo.Map</code> など</td></tr>
+        <tr><td data-l="やりたいこと">ポインタを作る</td><td data-l="標準"><code>new(expr)</code>（Go 1.26+）</td><td data-l="lo"><code>lo.ToPtr</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="myths">よくある誤解</h2>
+  <details class="myth"><summary>lo.Compact は slices.Compact と同じで、隣り合う重複を除く</summary><p>名前は同じでも動きが違う。<code>lo.Compact</code> はゼロ値（<code>""</code>・<code>0</code>・<code>nil</code> など）を取り除く。<code>slices.Compact</code> は隣り合う同じ値を 1 つにまとめる。重複をまとめたいなら <code>lo.Uniq</code> を使う。</p></details>
+  <details class="myth"><summary>lo.Ternary は条件に合う側だけを評価する</summary><p>ただの関数呼び出しなので、2 つの引数は呼ぶ前に両方とも評価される。<code>lo.Ternary(p != nil, p.Name, "")</code> は <code>p</code> が nil だと panic する。片方だけ実行したいなら <code>lo.TernaryF</code> に関数を渡す。</p></details>
+  <details class="myth"><summary>lo.Keys や lo.MapToSlice の結果はマップに入れた順になる</summary><p>Go のマップの反復順は決まっていないので、結果の順番も実行ごとに変わりうる。テストや表示で順番が必要なら <code>slices.Sort</code> などで並べ直す。</p></details>
+  <details class="myth"><summary>lo の関数はどれも元のスライスを変えない</summary><p><code>lo</code> 本体の多くは新しいスライスを返すが、<code>lo.Shuffle</code>・<code>lo.Reverse</code> は引数をその場で書き換えて返す（どちらも非推奨で、<code>lom.Shuffle</code>・<code>lom.Reverse</code> が推奨）。<code>mutable</code> パッケージの関数は名前どおり書き換える。</p></details>
+  <details class="myth"><summary>lo.Max や lo.First は空のスライスで panic する</summary><p>panic しない。<code>lo.Max</code>・<code>lo.Min</code> はゼロ値を返し、<code>lo.First</code>・<code>lo.Find</code> は <code>ok</code> に <code>false</code> を返す。ゼロ値が正当な値でもありうるときは、先に長さを確かめるか <code>ok</code> を返す関数を使う。逆に <code>lo.Chunk</code> は大きさ 0 以下で panic する。</p></details>
+  <details class="myth"><summary>lo.RandomString はトークンやパスワードの生成に使える</summary><p>内部で <code>math/rand</code> を使っているので、暗号用の乱数ではない。秘密の値には <code>crypto/rand</code>（Go 1.24 以降なら <code>rand.Text()</code>）を使う。</p></details>
+
+  <h2 id="related">関連メモ</h2>
+  <ul class="related">
+    <li><a href="go-handy-funcs.html">Go 忘れがちな標準関数</a> — lo を足す前に標準ライブラリで済むかを確かめる</li>
+  </ul>
+
+  <h2 id="sources">参考</h2>
+  <ul class="sources">
+    <li><a href="https://github.com/samber/lo">samber/lo（GitHub）</a>（README・ソース）</li>
+    <li><a href="https://lo.samber.dev/docs/about">lo 公式ドキュメント</a></li>
+    <li><a href="https://pkg.go.dev/github.com/samber/lo">pkg.go.dev: github.com/samber/lo</a></li>
+    <li><a href="https://pkg.go.dev/slices">pkg.go.dev: slices</a>・<a href="https://pkg.go.dev/maps">maps</a></li>
+  </ul>
+  <p class="note">v1.53.0（2026-12 時点の最新タグ）のソースで確認。確認日: 2026-12-12</p>
+
+  <footer id="memo-backlink"><a href="index.html">&larr; 一覧に戻る</a></footer>
+</div>
+
+<script>
+document.querySelectorAll('.tabs').forEach(group => {
+  group.addEventListener('click', e => {
+    const tab = e.target.closest('.tab');
+    if (!tab) return;
+    group.querySelectorAll('.tab').forEach(t => {
+      const on = t === tab;
+      t.setAttribute('aria-selected', String(on));
+      document.getElementById(t.dataset.panel).hidden = !on;
+    });
+  });
+});
+
+// 絞り込み：入力があれば全タブの行から探し、該当する行だけ出す
+const filter = document.getElementById('filter');
+const panels = [...document.querySelectorAll('.panel')];
+const tabs = [...document.querySelectorAll('#ref ~ .tabs .tab')];
+const emptyHit = document.getElementById('empty-hit');
+filter.addEventListener('input', () => {
+  const q = filter.value.trim().toLowerCase();
+  document.querySelector('#ref ~ .tabs').style.display = q ? 'none' : '';
+  let total = 0;
+  panels.forEach(p => {
+    let hit = 0;
+    p.querySelectorAll('tbody tr').forEach(tr => {
+      const ok = !q || tr.textContent.toLowerCase().includes(q);
+      tr.hidden = !ok;
+      if (ok) hit++;
+    });
+    total += hit;
+    const selected = tabs.find(t => t.dataset.panel === p.id).getAttribute('aria-selected') === 'true';
+    p.hidden = q ? hit === 0 : !selected;
+  });
+  emptyHit.hidden = !q || total > 0;
+});
+</script>
+
+</body>
+</html>

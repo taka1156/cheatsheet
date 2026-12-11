@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Go 忘れがちな標準関数</title>
+<meta name="description" content="context・日付フォーマット・new(expr)・sync・errors・slices・testing など、忘れがちな Go の標準関数と使いどころの早見表。">
+<meta name="memo:tags" content="Go">
+<meta name="memo:date" content="2026-12-12">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap">
+<style>
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --fg: #1c2230;
+  --fg-2: #5a6376;
+  --line: #dde1e8;
+  --accent: #0077b6; /* 実際の色は memo.config.json の branding で決まり、memo:head が上書きする */
+  --chip: #eceff4;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0a0e14;
+    --surface: #111823;
+    --fg: #cdd9e5;
+    --fg-2: #7d8b9d;
+    --line: #1e2d3d;
+    --accent: #00d4ff;
+    --chip: #18222f;
+  }
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: 'Noto Sans JP', system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.7;
+  padding: 40px 16px 72px;
+}
+.wrap { max-width: 880px; margin: 0 auto; }
+h1 {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: clamp(1.2rem, 4vw, 1.6rem);
+  color: var(--accent);
+  letter-spacing: 0.06em;
+}
+.subtitle { color: var(--fg-2); font-size: 0.85rem; margin: 4px 0 28px; }
+h2 {
+  font-size: 1.1rem;
+  margin: 36px 0 12px;
+  padding-left: 10px;
+  border-left: 3px solid var(--accent);
+}
+p { margin: 8px 0; }
+a { color: var(--accent); }
+code {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: max(0.85em, 0.68rem);
+  background: var(--chip);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+pre {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.8rem;
+  line-height: 1.6;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin: 8px 0;
+  overflow-x: auto;
+}
+pre code { background: none; padding: 0; font-size: 1em; }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px 18px;
+}
+ul, ol { padding-left: 1.4em; margin: 8px 0; }
+li { margin: 2px 0; }
+
+/* 表 */
+table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+th { background: var(--chip); font-weight: 600; white-space: nowrap; }
+td code { word-break: break-word; }
+td.v { white-space: nowrap; color: var(--fg-2); font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 0.78rem; }
+@media (min-width: 601px) {
+  .table-wrap table { table-layout: fixed; }
+  .table-wrap th:first-child { width: 38%; }
+  .table-wrap th:last-child { width: 4.5em; }
+}
+@media (max-width: 600px) {
+  .stack table, .stack tbody { display: block; }
+  .stack thead { display: none; }
+  .stack tr { display: block; border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; padding: 8px 12px; background: var(--surface); }
+  .stack td { display: block; border: none; padding: 1px 0; white-space: normal; }
+  .stack td[data-l]::before { content: attr(data-l) '：'; color: var(--fg-2); font-size: 0.78rem; }
+  .stack td:first-child code { font-weight: 700; }
+}
+
+/* タブ */
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.tab {
+  border: 1px solid var(--line);
+  background: var(--chip);
+  color: var(--fg-2);
+  border-radius: 999px;
+  padding: 5px 14px;
+  min-height: 30px;
+  font: 600 0.78rem 'JetBrains Mono', ui-monospace, monospace;
+  cursor: pointer;
+}
+.tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.panel[hidden] { display: none; }
+
+/* 日付フォーマットの基準時刻 */
+.ref { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 10px 0 4px; }
+.ref .c { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 6px 4px; text-align: center; min-width: 0; }
+.ref .c b { display: block; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 1.05rem; }
+.ref .c span { display: block; font-size: 0.74rem; color: var(--fg-2); line-height: 1.3; }
+.ref .c .n { font-size: 0.7rem; color: var(--fg-2); font-family: 'JetBrains Mono', ui-monospace, monospace; }
+.fmt td.v { white-space: normal; }
+@media (min-width: 601px) { .table-wrap.fmt th:last-child { width: 9em; } }
+@media (max-width: 600px) { .ref { grid-template-columns: repeat(4, 1fr); } }
+
+/* context の木 */
+.ctree { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ctree .node {
+  border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--surface);
+  font-size: 0.8rem; min-width: 0;
+}
+.ctree .node b { display: block; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 0.8rem; word-break: break-word; }
+.ctree .node span { color: var(--fg-2); }
+.ctree .root { grid-column: 1 / -1; text-align: center; }
+.ctree .node.ok { border-left: 4px solid var(--c-ok); }
+.ctree .node.ng { border-left: 4px dashed var(--c-ng); }
+.ctree .tag { display: inline-block; font-size: 0.72rem; font-weight: 700; margin-top: 4px; }
+.ctree .ok .tag { color: var(--c-ok); }
+.ctree .ng .tag { color: var(--c-ng); }
+.ctree .down { grid-column: 1 / -1; text-align: center; color: var(--fg-2); font-size: 0.78rem; line-height: 1.2; }
+@media (max-width: 600px) { .ctree { grid-template-columns: 1fr; } }
+
+footer#memo-backlink {
+  margin-top: 40px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  text-align: center;
+}
+footer#memo-backlink a {
+  display: inline-block;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg-2);
+  font: 600 12px/1.4 'JetBrains Mono', ui-monospace, monospace;
+  letter-spacing: .08em;
+  text-decoration: none;
+}
+footer#memo-backlink a:hover { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Go 忘れがちな標準関数</h1>
+  <p class="subtitle">あるのを忘れて自前で書きがちな標準ライブラリの関数と、使いどころの早見表（Go 1.27 時点。各行に追加された版を書く）</p>
+
+  <div class="card summary">
+    <strong>ざっくり言うと</strong>
+    <ul>
+      <li>ヘルパーを自作する前に、<code>context</code>・<code>sync</code>・<code>errors</code>・<code>slices</code>・<code>maps</code>・<code>strings</code>・<code>testing</code> に既にないかを見る。</li>
+      <li>Go 1.20〜1.27 で <code>WithoutCancel</code>・<code>OnceValue</code>・<code>wg.Go</code>・<code>t.Context</code> など小さく便利な関数が多数増えた。</li>
+      <li>使えるかは <code>go.mod</code> の <code>go</code> の版で決まるので、表の「版」以上になっているかを確かめる。</li>
+    </ul>
+  </div>
+
+  <h2 id="context">context：キャンセルと値の受け渡し</h2>
+  <p>親を切っても止まらない子（<code>WithoutCancel</code>）と、止まった理由を残す（<code>…Cause</code>）が特に忘れやすい。</p>
+  <div class="ctree" aria-label="context のキャンセルが伝わる範囲">
+    <div class="node root"><b>ctx := r.Context()</b><span>リクエストが終わると cancel される</span></div>
+    <div class="down">親が cancel されると…</div>
+    <div class="node ok"><b>context.WithTimeout(ctx, 3*time.Second)</b><span>DB クエリなど、リクエストと一緒に止めたい処理</span><br><span class="tag">✓ 一緒に止まる</span></div>
+    <div class="node ng"><b>context.WithoutCancel(ctx)</b><span>監査ログの書き込みなど、レスポンス後も続けたい処理（値は引き継ぐ）</span><br><span class="tag">✗ 止まらない</span></div>
+  </div>
+  <div class="legend"><span><i style="background:var(--c-ok)"></i>親のキャンセルが伝わる</span><span><i style="background:var(--c-ng)"></i>伝わらない（切り離した）</span></div>
+
+  <div class="table-wrap stack">
+    <table>
+      <thead><tr><th>関数</th><th>使いどころ</th><th>版</th></tr></thead>
+      <tbody>
+        <tr><td><code>context.WithCancelCause(ctx)</code> → <code>cancel(err)</code></td><td data-l="使いどころ">キャンセルに理由（<code>error</code>）を付ける。<code>ctx.Err()</code> は <code>Canceled</code> のまま、理由は <code>context.Cause(ctx)</code> で取る</td><td class="v" data-l="版">1.20</td></tr>
+        <tr><td><code>context.WithTimeoutCause(ctx, d, err)</code>・<code>WithDeadlineCause</code></td><td data-l="使いどころ">タイムアウト時に <code>Cause</code> が返すエラーを指定する（どの期限で切れたかを区別できる）</td><td class="v" data-l="版">1.21</td></tr>
+        <tr><td><code>context.WithoutCancel(ctx)</code></td><td data-l="使いどころ">値は引き継ぎつつ、親のキャンセル・期限を切り離す。レスポンス後のバックグラウンド処理に</td><td class="v" data-l="版">1.21</td></tr>
+        <tr><td><code>context.AfterFunc(ctx, f)</code></td><td data-l="使いどころ">ctx が終わったら <code>f</code> を別ゴルーチンで呼ぶ。戻り値の <code>stop()</code> で取り消せる。後片付けの登録に</td><td class="v" data-l="版">1.21</td></tr>
+        <tr><td><code>signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)</code></td><td data-l="使いどころ">Ctrl+C・SIGTERM で cancel される ctx を作る。グレースフルシャットダウンの起点（<code>os/signal</code>）</td><td class="v" data-l="版">1.16</td></tr>
+        <tr><td><code>http.NewRequestWithContext(ctx, …)</code></td><td data-l="使いどころ">送信する HTTP リクエストに ctx を付ける。<code>http.NewRequest</code> は <code>context.Background()</code> になる</td><td class="v" data-l="版">1.13</td></tr>
+        <tr><td><code>context.WithValue(ctx, key, v)</code></td><td data-l="使いどころ">リクエスト ID などリクエスト単位の値だけを運ぶ。キーは非公開の独自型にする（下の「よくある誤解」）</td><td class="v" data-l="版">1.7</td></tr>
+      </tbody>
+    </table>
+  </div>
+<pre><code>// 理由つきキャンセル
+ctx, cancel := context.WithCancelCause(parent)
+defer cancel(nil)
+cancel(errQuotaExceeded)
+fmt.Println(ctx.Err())           // context canceled
+fmt.Println(context.Cause(ctx))  // errQuotaExceeded
+
+// シャットダウン
+ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+defer stop()
+&lt;-ctx.Done()
+// ctx は終了済みなので、そのまま渡すと Shutdown が待たずに戻る。切り離してから期限を付け直す
+sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+defer cancel()
+srv.Shutdown(sctx)</code></pre>
+
+  <h2 id="time-format">日付フォーマット（time.Format・time.Parse）</h2>
+  <p>Go は <code>YYYY-MM-DD</code> のような記号ではなく、<b>基準時刻 <code>Mon Jan 2 15:04:05 MST 2006</code> をその形で書いた文字列</b>をレイアウトとして渡す。月・日・時・分・秒・年・ゾーンが 1〜7 になる、と覚える。</p>
+  <div class="ref" aria-label="基準時刻の各部分と 1〜7 の対応">
+    <div class="c"><span class="n">1</span><b>01</b><span>月</span></div>
+    <div class="c"><span class="n">2</span><b>02</b><span>日</span></div>
+    <div class="c"><span class="n">3</span><b>15</b><span>時（24 時間制）</span></div>
+    <div class="c"><span class="n">4</span><b>04</b><span>分</span></div>
+    <div class="c"><span class="n">5</span><b>05</b><span>秒</span></div>
+    <div class="c"><span class="n">6</span><b>2006</b><span>年</span></div>
+    <div class="c"><span class="n">7</span><b>-0700</b><span>ゾーン</span></div>
+  </div>
+  <p class="note">基準時刻は 01/02 03:04:05PM '06 -0700。時は 24 時間制で書くと 15 になる。</p>
+
+  <div class="table-wrap stack fmt">
+    <table>
+      <thead><tr><th>書く文字</th><th>意味</th><th>例</th></tr></thead>
+      <tbody>
+        <tr><td><code>2006</code>・<code>06</code></td><td data-l="意味">年（4 桁・2 桁）</td><td class="v" data-l="例">2026・26</td></tr>
+        <tr><td><code>01</code>・<code>1</code>・<code>Jan</code>・<code>January</code></td><td data-l="意味">月（0 埋め・埋めない・英語の略称・英語）</td><td class="v" data-l="例">03・3・Mar</td></tr>
+        <tr><td><code>02</code>・<code>2</code>・<code>_2</code></td><td data-l="意味">日（0 埋め・埋めない・空白埋め）</td><td class="v" data-l="例">07・7・「 7」</td></tr>
+        <tr><td><code>002</code></td><td data-l="意味">年の何日目（1 月 1 日が 001）</td><td class="v" data-l="例">066</td></tr>
+        <tr><td><code>15</code>・<code>03</code>・<code>3</code>・<code>PM</code></td><td data-l="意味">時（24 時間制・12 時間制 0 埋め・12 時間制）と AM/PM</td><td class="v" data-l="例">21・09・9 PM</td></tr>
+        <tr><td><code>04</code>・<code>05</code></td><td data-l="意味">分・秒（<code>4</code>・<code>5</code> なら 0 埋めしない）</td><td class="v" data-l="例">05・09</td></tr>
+        <tr><td><code>.000</code>・<code>.999</code></td><td data-l="意味">秒の小数（桁数固定・末尾の 0 を消す）。<code>.000000</code> でマイクロ秒</td><td class="v" data-l="例">.120・.12</td></tr>
+        <tr><td><code>Mon</code>・<code>Monday</code></td><td data-l="意味">曜日（英語のみ。日本語の曜日は自分で引く）</td><td class="v" data-l="例">Sat</td></tr>
+        <tr><td><code>-0700</code>・<code>-07:00</code>・<code>Z07:00</code>・<code>MST</code></td><td data-l="意味">ゾーン（<code>Z07:00</code> は UTC のとき <code>Z</code> と書く）・ゾーン名</td><td class="v" data-l="例">+0900・+09:00・+09:00（UTC なら Z）・JST</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="table-wrap stack">
+    <table>
+      <thead><tr><th>定数</th><th>レイアウト</th><th>版</th></tr></thead>
+      <tbody>
+        <tr><td><code>time.RFC3339</code>・<code>RFC3339Nano</code></td><td data-l="レイアウト"><code>2006-01-02T15:04:05Z07:00</code>（Nano は秒に <code>.999999999</code>）。API・JSON はこれ</td><td class="v" data-l="版">1.0</td></tr>
+        <tr><td><code>time.DateTime</code></td><td data-l="レイアウト"><code>2006-01-02 15:04:05</code></td><td class="v" data-l="版">1.20</td></tr>
+        <tr><td><code>time.DateOnly</code>・<code>time.TimeOnly</code></td><td data-l="レイアウト"><code>2006-01-02</code>・<code>15:04:05</code></td><td class="v" data-l="版">1.20</td></tr>
+        <tr><td><code>time.Kitchen</code></td><td data-l="レイアウト"><code>3:04PM</code></td><td class="v" data-l="版">1.0</td></tr>
+      </tbody>
+    </table>
+  </div>
+<pre><code>t.Format("2006/01/02 15:04")              // 2026/12/12 21:05
+t.Format(time.DateTime)                   // 2026-12-12 21:05:09
+t.Format(time.RFC3339)                    // 2026-12-12T21:05:09+09:00
+
+// ゾーンの無い文字列は Parse だと UTC 扱い。日本時間として読むなら ParseInLocation
+jst, _ := time.LoadLocation("Asia/Tokyo")
+d, err := time.ParseInLocation(time.DateOnly, "2026-12-12", jst)</code></pre>
+  <p class="note"><code>time.LoadLocation</code> はタイムゾーンのデータが要る。<code>scratch</code> や <code>distroless/static</code> のような小さなイメージでは、<code>import _ "time/tzdata"</code> を足すかイメージに tzdata を入れる。</p>
+  <p class="note">PHP の Carbon のように <code>Y-m-d H:i:s</code> で書きたいなら、Go 版の <a href="https://github.com/dromara/carbon">dromara/carbon</a>（<code>github.com/dromara/carbon/v2</code>。旧 <code>golang-module/carbon</code>）がある: <code>carbon.Now().Format("Y-m-d H:i:s")</code>、<code>carbon.ParseByFormat(s, "Y-m-d")</code>。<code>StdTime()</code> で <code>time.Time</code> に戻せる。依存を増やしたくなければ、上の定数とレイアウトで済ませる。</p>
+
+  <h2 id="new-expr">ポインタを作る：new(expr)</h2>
+  <p>Go 1.26 から組み込みの <code>new</code> に値（式）を渡せるようになった。<code>*string</code>・<code>*int</code> のフィールドを埋めるために書いていたポインタ化ヘルパー（自作の <code>ptr[T]</code>・<code>lo.ToPtr</code>・<code>aws.String</code> など）が要らなくなる。<code>go.mod</code> の <code>go</code> が 1.26 以上で使える。</p>
+<pre><code>// 〜1.25：ヘルパーを自作するか、一度変数に入れる
+func ptr[T any](v T) *T { return &amp;v }
+req := UpdateUser{Name: ptr("gopher"), Age: ptr(30)}
+
+// 1.26〜：new に値をそのまま渡す
+req := UpdateUser{Name: new("gopher"), Age: new(30)}
+p := new(time.Now())             // 関数の戻り値も渡せる（*time.Time）
+v := new(int64(30))              // 型を決めたいときは変換してから渡す。new(30) は *int</code></pre>
+  <p class="note">型を渡す従来の <code>new(int)</code>（ゼロ値へのポインタ）もそのまま使える。定数を渡すと既定の型（<code>30</code> なら <code>int</code>、<code>"…"</code> なら <code>string</code>）になる。型の決まらない <code>new(nil)</code> は書けない。</p>
+
+  <h2 id="by-pkg">用途別の早見表</h2>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-panel="p-sync">並行処理</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="p-err">エラー</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="p-coll">スライス・マップ</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="p-str">文字列</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="p-test">テスト</button>
+    <button class="tab" role="tab" aria-selected="false" data-panel="p-misc">その他</button>
+  </div>
+
+  <div class="panel" id="p-sync">
+    <div class="table-wrap stack">
+      <table>
+        <thead><tr><th>関数</th><th>使いどころ</th><th>版</th></tr></thead>
+        <tbody>
+          <tr><td><code>wg.Go(func() { … })</code></td><td data-l="使いどころ"><code>sync.WaitGroup</code> の <code>Add(1)</code>・<code>go</code>・<code>Done()</code> の定型を 1 行で</td><td class="v" data-l="版">1.25</td></tr>
+          <tr><td><code>sync.OnceFunc(f)</code>・<code>OnceValue(f)</code>・<code>OnceValues(f)</code></td><td data-l="使いどころ">1 回だけ実行して結果を覚える関数を作る。設定の遅延読み込みに（<code>sync.Once</code> と変数を自分で持たなくてよい）</td><td class="v" data-l="版">1.21</td></tr>
+          <tr><td><code>atomic.Int64</code>・<code>atomic.Bool</code>・<code>atomic.Pointer[T]</code></td><td data-l="使いどころ">型付きのアトミック変数。<code>atomic.AddInt64(&amp;n, 1)</code> より取り違えが起きにくい</td><td class="v" data-l="版">1.19</td></tr>
+          <tr><td><code>errgroup.WithContext(ctx)</code>・<code>g.SetLimit(n)</code>・<code>g.TryGo</code></td><td data-l="使いどころ">並行実行して最初のエラーで残りを cancel、同時実行数の上限も付けられる（<code>golang.org/x/sync/errgroup</code>。標準ではない）</td><td class="v" data-l="版">x/sync</td></tr>
+          <tr><td><code>time.AfterFunc(d, f)</code></td><td data-l="使いどころ">d 後に f を別ゴルーチンで実行。<code>Stop()</code> で取り消し。ゴルーチン + <code>Sleep</code> を書かなくてよい</td><td class="v" data-l="版">1.0</td></tr>
+        </tbody>
+      </table>
+    </div>
+<pre><code>var wg sync.WaitGroup
+for _, u := range urls {
+	wg.Go(func() { fetch(u) })   // u := u は不要（1.22〜）
+}
+wg.Wait()
+
+var loadConfig = sync.OnceValues(func() (*Config, error) { return parse("app.yaml") })
+cfg, err := loadConfig()        // 2 回目以降は同じ結果</code></pre>
+  </div>
+
+  <div class="panel" id="p-err" hidden>
+    <div class="table-wrap stack">
+      <table>
+        <thead><tr><th>関数</th><th>使いどころ</th><th>版</th></tr></thead>
+        <tbody>
+          <tr><td><code>errors.AsType[*T](err)</code></td><td data-l="使いどころ"><code>errors.As</code> のジェネリクス版。変数を先に宣言せず <code>if e, ok := …; ok</code> で書ける</td><td class="v" data-l="版">1.26</td></tr>
+          <tr><td><code>errors.Join(errs...)</code></td><td data-l="使いどころ">複数のエラーを 1 つにまとめる。<code>errors.Is</code>・<code>As</code> はどれにでも当たる。<code>nil</code> は捨てられ、全部 <code>nil</code> なら <code>nil</code></td><td class="v" data-l="版">1.20</td></tr>
+          <tr><td><code>fmt.Errorf("…: %w, %w", e1, e2)</code></td><td data-l="使いどころ"><code>%w</code> を複数書いて両方をラップする</td><td class="v" data-l="版">1.20</td></tr>
+          <tr><td><code>errors.ErrUnsupported</code></td><td data-l="使いどころ">「この操作には対応していない」を表す共通のエラー値。<code>errors.Is</code> で判定させる</td><td class="v" data-l="版">1.21</td></tr>
+          <tr><td><code>context.Cause(ctx)</code></td><td data-l="使いどころ">ctx が止まった理由（上の context の節）</td><td class="v" data-l="版">1.20</td></tr>
+        </tbody>
+      </table>
+    </div>
+<pre><code>if pe, ok := errors.AsType[*fs.PathError](err); ok {
+	log.Println(pe.Path)
+}
+
+var errs []error
+for _, f := range files {
+	errs = append(errs, f.Close())
+}
+return errors.Join(errs...)     // 全部 nil なら nil</code></pre>
+  </div>
+
+  <div class="panel" id="p-coll" hidden>
+    <div class="table-wrap stack">
+      <table>
+        <thead><tr><th>関数</th><th>使いどころ</th><th>版</th></tr></thead>
+        <tbody>
+          <tr><td><code>slices.Contains</code>・<code>Index</code>・<code>IndexFunc</code></td><td data-l="使いどころ">含まれるか・位置を探す for ループの代わり</td><td class="v" data-l="版">1.21</td></tr>
+          <tr><td><code>slices.Sort</code>・<code>SortFunc(s, cmp)</code>・<code>SortStableFunc</code></td><td data-l="使いどころ">並べ替え。比較関数は <code>cmp.Compare(a.X, b.X)</code> で書くと楽（<code>sort.Slice</code> より型安全）</td><td class="v" data-l="版">1.21</td></tr>
+          <tr><td><code>slices.BinarySearch</code>・<code>Compact</code>・<code>Reverse</code>・<code>Max</code>・<code>Min</code></td><td data-l="使いどころ">二分探索・連続する重複の除去（先にソートすれば重複除去）・反転・最大最小</td><td class="v" data-l="版">1.21</td></tr>
+          <tr><td><code>min(a, b, …)</code>・<code>max(…)</code>・<code>clear(m)</code></td><td data-l="使いどころ">組み込み関数。import 不要。<code>clear</code> はマップを空にし、スライスは要素をゼロ値にする</td><td class="v" data-l="版">1.21</td></tr>
+          <tr><td><code>slices.Sorted(maps.Keys(m))</code></td><td data-l="使いどころ">マップのキーをソート済みスライスで取る。<code>maps.Keys</code> はイテレータを返す</td><td class="v" data-l="版">1.23</td></tr>
+          <tr><td><code>slices.Collect(seq)</code>・<code>slices.Chunk(s, n)</code></td><td data-l="使いどころ">イテレータをスライスに集める・n 個ずつに分ける（バッチ処理に）</td><td class="v" data-l="版">1.23</td></tr>
+          <tr><td><code>cmp.Or(a, b, c)</code></td><td data-l="使いどころ">最初のゼロ値でない値を返す。既定値の指定に（<code>cmp.Or(os.Getenv("PORT"), "8080")</code>）</td><td class="v" data-l="版">1.22</td></tr>
+          <tr><td><code>for i := range n</code></td><td data-l="使いどころ">0〜n-1 のループ（関数ではなく構文）</td><td class="v" data-l="版">1.22</td></tr>
+        </tbody>
+      </table>
+    </div>
+<pre><code>slices.SortFunc(users, func(a, b User) int {
+	return cmp.Or(
+		cmp.Compare(a.Age, b.Age),     // 年齢順、同じなら
+		strings.Compare(a.Name, b.Name), // 名前順
+	)
+})</code></pre>
+  </div>
+
+  <div class="panel" id="p-str" hidden>
+    <div class="table-wrap stack">
+      <table>
+        <thead><tr><th>関数</th><th>使いどころ</th><th>版</th></tr></thead>
+        <tbody>
+          <tr><td><code>strings.Cut(s, sep)</code></td><td data-l="使いどころ">最初の <code>sep</code> で前後に分ける（<code>before, after, found</code>）。<code>"key=value"</code> の分解に。<code>Index</code> + スライスの代わり</td><td class="v" data-l="版">1.18</td></tr>
+          <tr><td><code>strings.CutPrefix</code>・<code>CutSuffix</code></td><td data-l="使いどころ">接頭辞・接尾辞があれば外し、あったかも返す（<code>HasPrefix</code> + <code>TrimPrefix</code> の 2 度手間をなくす）</td><td class="v" data-l="版">1.20</td></tr>
+          <tr><td><code>strings.CutLast(s, sep)</code></td><td data-l="使いどころ">最後の <code>sep</code> で分ける（拡張子・<code>host:port</code> など）</td><td class="v" data-l="版">1.27</td></tr>
+          <tr><td><code>strings.Lines(s)</code>・<code>SplitSeq</code>・<code>FieldsSeq</code></td><td data-l="使いどころ">スライスを作らずに行・区切りごとにループ（イテレータ）。<code>Lines</code> は改行を含んだまま返す</td><td class="v" data-l="版">1.24</td></tr>
+          <tr><td><code>strings.EqualFold(a, b)</code></td><td data-l="使いどころ">大文字小文字を無視して比較。<code>ToLower(a) == ToLower(b)</code> より速い</td><td class="v" data-l="版">1.0</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note"><code>bytes</code> パッケージにも同じ名前の関数がそろっている。</p>
+  </div>
+
+  <div class="panel" id="p-test" hidden>
+    <div class="table-wrap stack">
+      <table>
+        <thead><tr><th>関数</th><th>使いどころ</th><th>版</th></tr></thead>
+        <tbody>
+          <tr><td><code>t.Context()</code></td><td data-l="使いどころ">テスト終了直前（<code>Cleanup</code> の前）に cancel される ctx。<code>context.Background()</code> の代わりに</td><td class="v" data-l="版">1.24</td></tr>
+          <tr><td><code>t.Cleanup(f)</code></td><td data-l="使いどころ">テスト（サブテストを含む）が終わったら呼ぶ後片付け。ヘルパー関数の中から登録できる</td><td class="v" data-l="版">1.14</td></tr>
+          <tr><td><code>t.TempDir()</code></td><td data-l="使いどころ">テスト後に自動で消える一時ディレクトリ</td><td class="v" data-l="版">1.15</td></tr>
+          <tr><td><code>t.Setenv(k, v)</code>・<code>t.Chdir(dir)</code></td><td data-l="使いどころ">環境変数・カレントディレクトリをテストの間だけ変える（<code>t.Parallel</code> とは併用できない）</td><td class="v" data-l="版">1.17・1.24</td></tr>
+          <tr><td><code>t.Helper()</code></td><td data-l="使いどころ">失敗時の行番号を、ヘルパーではなく呼び出し元にする</td><td class="v" data-l="版">1.9</td></tr>
+          <tr><td><code>for b.Loop() { … }</code></td><td data-l="使いどころ">ベンチマークのループ。<code>b.N</code> と <code>ResetTimer</code> を書かなくてよく、最適化で消されにくい</td><td class="v" data-l="版">1.24</td></tr>
+          <tr><td><code>synctest.Test(t, f)</code></td><td data-l="使いどころ">時刻を仮想化してタイムアウトやリトライを待たずにテスト（<code>testing/synctest</code>）</td><td class="v" data-l="版">1.25</td></tr>
+          <tr><td><code>httptest.NewServer(h)</code>・<code>NewRecorder()</code></td><td data-l="使いどころ">テスト用の HTTP サーバー・レスポンスの記録（<code>net/http/httptest</code>）</td><td class="v" data-l="版">1.0</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="panel" id="p-misc" hidden>
+    <div class="table-wrap stack">
+      <table>
+        <thead><tr><th>関数</th><th>使いどころ</th><th>版</th></tr></thead>
+        <tbody>
+          <tr><td><code>new(expr)</code></td><td data-l="使いどころ">値からポインタを作る（<code>new(42)</code>・<code>new(time.Now())</code>）。<code>ptr[T]</code> ヘルパーが要らない（<a href="#new-expr">上の節</a>）</td><td class="v" data-l="版">1.26</td></tr>
+          <tr><td><code>os.OpenRoot(dir)</code> → <code>root.Open(name)</code></td><td data-l="使いどころ">指定したディレクトリの外へ出られないファイル操作（<code>../</code> やシンボリックリンクでの抜け出しを防ぐ）</td><td class="v" data-l="版">1.24</td></tr>
+          <tr><td><code>os.CopyFS(dst, fsys)</code></td><td data-l="使いどころ"><code>fs.FS</code>（<code>embed</code> など）をディレクトリに丸ごと書き出す</td><td class="v" data-l="版">1.23</td></tr>
+          <tr><td><code>http.MaxBytesReader(w, r.Body, n)</code></td><td data-l="使いどころ">リクエストボディの大きさに上限を付ける。巨大なボディでメモリを食われないように</td><td class="v" data-l="版">1.0</td></tr>
+          <tr><td><code>debug.ReadBuildInfo()</code></td><td data-l="使いどころ">バイナリに埋め込まれたモジュールの版と、VCS のコミット・日時（1.18〜。<code>Settings</code> の <code>vcs.revision</code> など）を取る（<code>runtime/debug</code>）。<code>-ldflags</code> で版を埋めなくてよい</td><td class="v" data-l="版">1.12</td></tr>
+          <tr><td><code>time.Since(t)</code>・<code>time.Until(t)</code></td><td data-l="使いどころ">経過時間・残り時間。<code>time.Now().Sub(t)</code> の短縮</td><td class="v" data-l="版">1.0・1.8</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <h2 id="myths">よくある誤解</h2>
+  <details class="myth"><summary>context.WithValue のキーは文字列でよい</summary><p>別のパッケージと同じ文字列を使うと値が衝突する。<code>type ctxKey struct{}</code> のような非公開の型をキーにする。staticcheck（SA1029）も組み込み型のキーを警告する。</p></details>
+  <details class="myth"><summary>タイムアウト付きの ctx なら cancel を呼ばなくてよい</summary><p>期限が来るまでタイマーと子の ctx が残る。<code>WithCancel</code>・<code>WithTimeout</code> の直後に <code>defer cancel()</code> を書く（<code>go vet</code> の <code>lostcancel</code> が見つける）。</p></details>
+  <details class="myth"><summary>maps.Keys はキーのスライスを返す</summary><p>標準の <code>maps.Keys</code>（1.23）はイテレータ（<code>iter.Seq</code>）を返す。スライスが欲しければ <code>slices.Collect</code> か <code>slices.Sorted</code> で包む。スライスを返したのは <code>golang.org/x/exp/maps</code> の古い版。</p></details>
+  <details class="myth"><summary>レイアウトに YYYY-MM-DD と書けば年月日になる</summary><p>記号は解釈されず、そのまま文字として出る。<code>2006-01-02</code> と書く。<code>2006-02-01</code> のように月と日を入れ替えると、エラーにならずに日と月が逆に出るので注意。</p></details>
+  <details class="myth"><summary>time.Parse はローカルのタイムゾーンで読む</summary><p>ゾーンを含まない文字列は UTC として読む。ローカル時刻として読みたいなら <code>time.ParseInLocation(layout, s, loc)</code> を使う。</p></details>
+  <details class="myth"><summary>ループ変数をゴルーチンで使うときは v := v が必要</summary><p><code>go.mod</code> の <code>go</code> が 1.22 以上なら、ループ変数はイテレーションごとに新しく作られるので不要。</p></details>
+
+  <h2 id="related">関連メモ</h2>
+  <ul class="related">
+    <li><a href="gin.html">Gin 使い方</a> — ハンドラーで <code>c.Request.Context()</code> を下に渡す</li>
+    <li><a href="zap.html">zap 使い方</a> — ctx で運んだリクエスト ID をログに付ける</li>
+  </ul>
+
+  <h2 id="sources">参考</h2>
+  <ul class="sources">
+    <li><a href="https://pkg.go.dev/context">context パッケージ</a>・<a href="https://pkg.go.dev/time#pkg-constants">time パッケージ（レイアウトの定数）</a></li>
+    <li><a href="https://pkg.go.dev/sync">sync パッケージ</a>・<a href="https://pkg.go.dev/golang.org/x/sync/errgroup">errgroup</a></li>
+    <li><a href="https://pkg.go.dev/errors">errors パッケージ</a>・<a href="https://pkg.go.dev/slices">slices</a>・<a href="https://pkg.go.dev/maps">maps</a>・<a href="https://pkg.go.dev/strings">strings</a>・<a href="https://pkg.go.dev/testing">testing</a></li>
+    <li>リリースノート: <a href="https://go.dev/doc/go1.21">Go 1.21</a>・<a href="https://go.dev/doc/go1.22">1.22</a>・<a href="https://go.dev/doc/go1.23">1.23</a>・<a href="https://go.dev/doc/go1.24">1.24</a>・<a href="https://go.dev/doc/go1.25">1.25</a>・<a href="https://go.dev/doc/go1.26">1.26</a>・<a href="https://go.dev/doc/go1.27">1.27</a></li>
+  </ul>
+  <p class="note">2026-12-12 に Go 1.27 の公式ドキュメントで確認。</p>
+
+  <footer id="memo-backlink"><a href="index.html">&larr; 一覧に戻る</a></footer>
+</div>
+
+<script>
+document.querySelectorAll('.tabs').forEach(group => {
+  group.addEventListener('click', e => {
+    const tab = e.target.closest('.tab');
+    if (!tab) return;
+    group.querySelectorAll('.tab').forEach(t => {
+      const on = t === tab;
+      t.setAttribute('aria-selected', String(on));
+      document.getElementById(t.dataset.panel).hidden = !on;
+    });
+  });
+});
+</script>
+
+</body>
+</html>
